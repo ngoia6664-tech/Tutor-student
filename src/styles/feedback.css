@@ -1,4 +1,4 @@
-/* ===== Góp ý (components/FeedbackButton.jsx, trang gia sư pages/tutor/TutorFeedback.jsx) ===== */
+/* ===== Góp ý (components/FeedbackButton.jsx, trang giáo viên pages/tutor/TutorFeedback.jsx) ===== */
 
 /* Bảng gửi góp ý (dùng khung .settings-overlay / .settings-panel) */
 .feedback-panel textarea {
@@ -73,7 +73,7 @@
   animation: settings-in 0.4s var(--ease);
 }
 
-/* Trang gia sư: danh sách góp ý */
+/* Trang giáo viên: danh sách góp ý */
 .fb-list {
   display: flex;
   flex-direction: column;

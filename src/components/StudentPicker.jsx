@@ -36,7 +36,7 @@ export default function StudentPicker({ value, onChange, onlyIds, emptyText }) {
   if (loading) return <Loading text="Đang tải học sinh..." />
   if (error) return <ErrorBox message={error} onRetry={reload} />
   if (!students.length)
-    return <p className="muted">{emptyText || 'Chưa có học sinh nào. Hãy tạo tài khoản học sinh trong Supabase (xem README).'}</p>
+    return <p className="muted">{emptyText || 'Chưa có học sinh nào. Vào mục Học sinh, tạo nhóm rồi gửi mã mời cho các em để các em vào lớp.'}</p>
 
   function toggle(id) {
     const next = new Set(selected)

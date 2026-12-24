@@ -17,7 +17,7 @@ export const STATE_TONE = { todo: 'warn', overdue: 'danger', done: 'primary', ch
 const round1 = (n) => Math.round(n * 10) / 10
 
 // Điểm máy chấm một bài đã nộp: đề thi → thang 10 THPT; bài thường → số câu đúng phần chấm máy.
-// allAuto: cả bài đều chấm máy (không có tự luận) → điểm máy dùng được như điểm bài khi gia sư chưa chấm
+// allAuto: cả bài đều chấm máy (không có tự luận) → điểm máy dùng được như điểm bài khi giáo viên chưa chấm
 export function machineSummary(assignment, exs, ansByExercise) {
   const auto = autoSummary(exs, ansByExercise)
   if (assignment.is_exam) {
@@ -46,10 +46,10 @@ export async function fetchStudentStats() {
   return stats
 }
 
-// Hồ sơ đầy đủ một học sinh: bài tập (kèm điểm máy chấm + điểm gia sư) và bài giảng được giao
+// Hồ sơ đầy đủ một học sinh: bài tập (kèm điểm máy chấm + điểm giáo viên) và bài giảng được giao
 export async function fetchStudentReport(studentId) {
   const [student, recs, lessonRecs, answers] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, group_name, grade, subjects, role').eq('id', studentId).maybeSingle().then(unwrap),
+    supabase.from('profiles').select('id, full_name, grade, subjects, role, teacher_students!student_id(group:student_groups(name))').eq('id', studentId).maybeSingle().then(unwrap),
     supabase
       .from('assignment_recipients')
       .select('status, score, feedback, submitted_at, started_at, assigned_at, assignment:assignments(id, title, type, due_date, is_exam, time_limit_minutes, chapter_id, created_at)')
@@ -63,6 +63,8 @@ export async function fetchStudentReport(studentId) {
     supabase.from('submission_answers').select('assignment_id, exercise_id, is_correct, points').eq('student_id', studentId).then(unwrap),
   ])
   if (!student) throw new Error('Không tìm thấy học sinh này.')
+  // Nhóm theo giáo viên đang xem (RLS chỉ trả dòng teacher_students của người gọi)
+  student.group_name = student.teacher_students?.[0]?.group?.name ?? null
 
   const assignmentIds = recs.map((r) => r.assignment?.id).filter(Boolean)
   const exercises = assignmentIds.length

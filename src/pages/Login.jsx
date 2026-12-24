@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
+import { homeOf } from '../components/ProtectedRoute.jsx'
 import { supabase } from '../lib/supabase.js'
 import { errMsg } from '../lib/errors.js'
 import { prefersReducedMotion } from '../lib/settings.js'
@@ -17,6 +18,13 @@ const PHASE_MS = { arrive: ARRIVE_MS, error: 480, success: 900 }
 const EMAIL_KEY = 'login-email'
 const readEmail = () => { try { return localStorage.getItem(EMAIL_KEY) || '' } catch { return '' } }
 
+// Chỉ quay lại đường dẫn trong app: mỗi đoạn chỉ gồm chữ, số, _ và - nên không lọt //máy-khác, /.., \ hay %2f
+const BACK_PATH = /^\/(join|teacher)(\/[\w-]+)*\/?(\?[^\\#]*)?$/
+function afterLogin(to, role) {
+  const area = typeof to === 'string' && BACK_PATH.exec(to)?.[1]
+  return area === 'join' || (area === 'teacher' && (role === 'teacher' || role === 'admin')) ? to : homeOf(role)
+}
+
 export default function Login() {
   const { session, profile, profileError, loading, signOut } = useAuth()
   const [email, setEmail] = useState(readEmail)
@@ -29,6 +37,9 @@ export default function Login() {
   // Từ Trang chủ bấm Đăng nhập sang thì diễn cảnh vào; xong thì về 'idle' để hover/focus chạy bình thường
   const [phase, setPhase] = useState(() => (readTransition('login') ? 'arrive' : 'idle'))
   useEffect(clearTransition, [])
+  const location = useLocation()
+  // Trang bị chặn vì chưa đăng nhập, link mời /join/<mã> hoặc ?next=: đăng nhập xong quay lại
+  const backTo = location.state?.from ?? new URLSearchParams(location.search).get('next')
 
   useEffect(() => {
     if (!(phase in PHASE_MS)) return
@@ -47,7 +58,8 @@ export default function Login() {
     return <Loading full text="Đang kiểm tra đăng nhập..." />
   }
   // Đã đăng nhập: chuyển thẳng tới trang theo vai trò (khi không trong cảnh success đang diễn)
-  if (session && profile && phase !== 'success') return <Navigate to={`/${profile.role}`} replace />
+  if (session && profile && phase !== 'success')
+    return <Navigate to={afterLogin(backTo, profile.role)} replace />
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -91,7 +103,7 @@ export default function Login() {
             <img className="logo-dark" src="/logo-dark.svg?v=2" alt="Study with Duy Anh" />
             <img className="logo-light" src="/logo-light.svg?v=2" alt="Study with Duy Anh" />
           </h1>
-          <p className="muted">Đăng nhập bằng tài khoản được gia sư cấp.</p>
+          <p className="muted">Đăng nhập bằng tài khoản được giáo viên cấp.</p>
 
           {session && profileError && (
             <ErrorBox message={profileError}>
@@ -141,7 +153,7 @@ export default function Login() {
             <button type="button" className="login-link" aria-expanded={showForgot} onClick={() => setShowForgot((v) => !v)}>
               Quên mật khẩu?
             </button>
-            {showForgot && <p className="muted">Tài khoản do gia sư cấp: nhắn gia sư để được đặt lại mật khẩu.</p>}
+            {showForgot && <p className="muted">Tài khoản do giáo viên cấp: nhắn giáo viên để được đặt lại mật khẩu.</p>}
           </div>
           <button type="submit" className="peek-btn btn btn-primary btn-block" disabled={submitting}>
             <span className="peek" aria-hidden="true" />

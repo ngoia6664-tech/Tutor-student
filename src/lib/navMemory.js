@@ -14,9 +14,10 @@ const IGNORED_PARAMS = ['vu-tru']
 // Trang danh sách → tab menu chứa nó. Chỉ những trang này được nhớ URL cho tab.
 /** @type {[string, RegExp][]} */
 const LIST_ROUTES = [
-  ['/tutor', /^\/tutor\/?$/],
-  ['/tutor/library', /^\/tutor\/library(\/[^/]+)?\/?$/],
-  ['/tutor/assignments', /^\/tutor\/assignments\/?$/],
+  // /teacher vẫn hiện danh sách trong khung cũ với admin hoặc máy chủ lạ.
+  ['/teacher/students', /^\/teacher(?:\/students)?\/?$/],
+  ['/teacher/library', /^\/teacher\/library(\/[^/]+)?\/?$/],
+  ['/teacher/assignments', /^\/teacher\/assignments\/?$/],
   ['/student', /^\/student\/?$/],
   ['/student/results', /^\/student\/results\/?$/],
   ['/student/mistakes', /^\/student\/mistakes\/?$/],
@@ -26,7 +27,7 @@ const LIST_ROUTES = [
 let mem = null
 function load() {
   if (mem) return mem
-  mem = { tabs: {}, scroll: {}, values: {} }
+  mem = { tabs: {}, scroll: {}, values: {}, places: {} }
   try {
     const raw = typeof sessionStorage !== 'undefined' && sessionStorage.getItem(STORE)
     if (raw) mem = { ...mem, ...JSON.parse(raw) }
@@ -45,6 +46,15 @@ export function flushNav() {
 // Chỉ dùng trong test
 export function resetNav() {
   mem = null
+}
+// Đăng xuất: quên hết (bộ lọc nhóm / URL chủ đề của giáo viên A không áp sang tài khoản B đăng nhập sau trên cùng tab)
+export function clearNav() {
+  mem = null
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(STORE)
+  } catch {
+    // trình duyệt chặn: RAM đã xóa là đủ
+  }
 }
 
 // Khóa một trang: đường dẫn + query (bỏ tham số không thuộc danh sách, giữ thứ tự)
@@ -65,7 +75,7 @@ export function rememberList(pathname, search) {
   const tab = tabOf(pathname)
   if (!tab) return
   const m = load()
-  const url = urlKey(pathname, search)
+  const url = urlKey(tab === '/teacher/students' ? tab : pathname, search)
   if (m.tabs[tab] === url) return
   m.tabs[tab] = url
   flushNav()
@@ -76,10 +86,26 @@ export function listUrl(tab) {
   return load().tabs[tab] || tab
 }
 
+// Khung giáo viên mới (TeacherShell): mỗi mục thanh bên nhớ "chỗ đang làm" = URL BẤT KỲ trang nào của mục đó
+// (kể cả trang chi tiết: một học sinh, một bài đang chấm), khác `tabs` chỉ nhớ trang danh sách.
+export function rememberPlace(section, pathname, search) {
+  const m = load()
+  m.places ||= {}
+  const url = urlKey(pathname, search)
+  if (m.places[section] === url) return
+  m.places[section] = url
+  flushNav()
+}
+export function placeUrl(section) {
+  const url = load().places?.[section] || null
+  return section === 'students' ? url?.replace(/^\/teacher\/?(?=\?|$)/, '/teacher/students') ?? null : url
+}
+
 // Chủ đề / chương vừa bị xóa: quên các URL đang trỏ vào nó (tab mở lại về chỗ hợp lệ)
 export function forgetUrlsWith(ids) {
   const m = load()
   const hit = (url) => ids.some((id) => id && url.includes(id))
+  Object.keys(m.places || {}).forEach((s) => hit(m.places[s]) && delete m.places[s])
   Object.keys(m.tabs).forEach((t) => hit(m.tabs[t]) && (m.tabs[t] = t))
   Object.keys(m.scroll).forEach((k) => hit(k) && delete m.scroll[k])
   flushNav()

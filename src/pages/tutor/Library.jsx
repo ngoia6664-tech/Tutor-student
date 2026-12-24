@@ -7,6 +7,7 @@ import { forgetUrlsWith } from '../../lib/navMemory.js'
 import { errMsg } from '../../lib/errors.js'
 import {
   buildTree,
+  canEditOwned,
   chapterUrl,
   courseLabel,
   fromKey,
@@ -19,7 +20,9 @@ import {
   sectionText,
   sortChapters,
   subjectLabel,
+  uniqueChapters,
   UNSORTED,
+  withLinked,
 } from '../../lib/chapters.js'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
@@ -31,11 +34,14 @@ import CustomSelect from '../../components/CustomSelect.jsx'
 import OutlineImport from '../../components/OutlineImport.jsx'
 import ChapterCarousel from '../../components/ChapterCarousel.jsx'
 import GradeShelf from '../../components/GradeShelf.jsx'
+import CourseLinks from '../../components/CourseLinks.jsx'
 import LibraryCrumbs from '../../components/LibraryCrumbs.jsx'
 import { recentIds } from '../../lib/recentChapters.js'
 import { askConfirm, confirmDelete, confirmDeleteMany, notifyDeleted, notifyDone, notifyError } from '../../lib/dialog.js'
 import { AssignDialog, SelectBar, SelectCheck, useAssignSelection } from '../../components/QuickAssign.jsx'
 import MoreMenu from '../../components/MoreMenu.jsx'
+import { SharedBadge } from '../../components/Badges.jsx'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { chapterContent, deleteChapters, deleteWarning, itemsLabel } from '../../lib/bulk.js'
 
 // Lấy số đếm từ dạng PostgREST "lessons(count)" → [{ count: n }] hoặc "lessons(hidden)" → [{ hidden: bool }, ...]
@@ -55,12 +61,16 @@ const loadGrade = () => {
   }
 }
 
-// Thư viện (gia sư): cây Môn › Khóa › Chương của một lớp bên trái (chủ đề nằm ở băng chuyền giữa trang);
+// Thư viện (giáo viên): cây Môn › Khóa › Chương của một lớp bên trái (chủ đề nằm ở băng chuyền giữa trang);
 // đổi lớp / môn / chương nhanh bằng menu trên đường dẫn (LibraryCrumbs); nội dung mục đang chọn bên phải
 export default function Library() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const { profile } = useAuth()
+  // Kho của chủ đề / khóa: kho gốc (Kho chung) với giáo viên chỉ xem + giao; mọi thao tác sửa / xóa / chuyển chỉ trên dòng của kho mình.
+  // Dòng liên kết (chủ đề khóa trỏ tới, withLinked) cũng không sửa / xóa ở đây: gỡ ở khối CourseLinks, sửa ở chính chủ đề
+  const mine = (row) => !row.linked && canEditOwned(row, profile)
   // Mở từ trang khác (vd. điểm theo chủ đề ở trang học sinh): state { backTo, backLabel } → nút quay về
   const locState = useLocation().state
   const back = locState?.backTo ? locState : null
@@ -93,19 +103,27 @@ export default function Library() {
 
   const { data, loading, error, reload } = useAsync(async () => {
     // Số bài chưa xếp chủ đề (chapter_id trống) cho mục "Chưa xếp chủ đề" cuối cây
-    const loose = (table) => supabase.from(table).select('id', { count: 'exact', head: true }).is('chapter_id', null)
-    const [rows, courses, l, a] = await Promise.all([
-      supabase.from('chapters').select('id, title, section, grade, subject, sort_order, course_id, lessons(hidden), assignments(hidden)').then(unwrap),
-      supabase.from('courses').select('id, title, grade, subject, sort_order, course_recipients(count)').then(unwrap),
+    const loose = (table) => supabase.from(table).select('id', { count: 'exact', head: true }).is('chapter_id', null).is('superseded_at', null)
+    const [rows, courses, links, l, a] = await Promise.all([
+      supabase.from('chapters').select('id, title, section, grade, subject, sort_order, course_id, owner_id, lessons(hidden), assignments(hidden)')
+        .is('lessons.superseded_at', null) // đếm bản hiện hành (2.4)
+        .is('assignments.superseded_at', null)
+        .then(unwrap),
+      supabase.from('courses').select('id, title, grade, subject, sort_order, owner_id, course_recipients(count)').then(unwrap),
+      // Chủ đề các khóa trỏ tới (RLS: khóa Kho chung + khóa của mình)
+      supabase.from('course_chapters').select('course_id, chapter_id, sort_order, session_label').then(unwrap),
       loose('lessons'),
       loose('assignments'),
     ])
     if (l.error || a.error) throw l.error || a.error
-    return { chapters: sortChapters(rows), courses, unsorted: (l.count || 0) + (a.count || 0) }
+    return { chapters: sortChapters(rows), courses, links, unsorted: (l.count || 0) + (a.count || 0) }
   }, [])
-  const chapters = useMemo(() => data?.chapters || [], [data])
+  const realChapters = useMemo(() => data?.chapters || [], [data]) // chủ đề thật, mỗi chủ đề một dòng
   const courses = useMemo(() => data?.courses || [], [data])
-  const current = id ? chapters.find((c) => c.id === id) : null
+  const links = useMemo(() => data?.links || [], [data])
+  // Kèm dòng liên kết: chủ đề hiện thêm trong từng khóa trỏ tới nó (cây, kệ, băng chuyền của khóa đó)
+  const chapters = useMemo(() => withLinked(realChapters, links, courses), [realChapters, links, courses])
+  const current = id ? realChapters.find((c) => c.id === id) : null
   const fullTree = useMemo(() => buildTree(chapters, courses), [chapters, courses])
 
   // Lớp của cây: lớp của chủ đề đang xem → lớp trên URL → lớp xem lần trước → lớp đầu tiên
@@ -167,17 +185,24 @@ export default function Library() {
 
   // Nhóm đang chọn (lớp / môn / khóa / chương) và các chủ đề bên trong
   const level = id ? 5 : cd !== undefined ? 4 : kh !== undefined ? 3 : mon !== undefined ? 2 : lop !== undefined ? 1 : 0
-  const inGroup = chapters.filter(
+  const inGroupAll = chapters.filter(
     (c) =>
       (lop === undefined || keyOf(c.grade) === lop) &&
       (mon === undefined || keyOf(c.subject) === mon) &&
       (kh === undefined || keyOf(c.course_id) === kh) &&
       (cd === undefined || keyOf(c.section) === cd)
   )
+  // Mỗi chủ đề một dòng (số đếm, danh sách, băng chuyền); kệ sách chia theo khóa nên dùng inGroupAll
+  const inGroup = uniqueChapters(inGroupAll)
+  // Chủ đề của kho mình trong nhóm đang xem: đích của Sửa lớp / môn / chương, Xóa chương, Xóa nhiều, Chuyển vào khóa
+  const ownGroup = inGroup.filter(mine)
+  // Khóa trong kho mình: ô chọn khóa của form chủ đề / nhóm (CSDL không cho xếp chủ đề vào khóa kho khác)
+  const ownCourses = courses.filter(mine)
   // Khóa đang xem (null: "Chương ngoài khóa" hoặc không ở trang khóa)
   const course = kh !== undefined ? courses.find((k) => k.id === kh) || null : null
+  const courseMine = Boolean(course && mine(course))
   // Khóa cùng lớp + môn đang xem (đích của "Chuyển vào khóa")
-  const subjectCourses = courses.filter(
+  const subjectCourses = ownCourses.filter(
     (k) => mon !== undefined && keyOf(k.grade) === lop && (k.subject || '').toLowerCase() === (fromKey(mon) || '').toLowerCase()
   )
   const groupTitle =
@@ -217,7 +242,7 @@ export default function Library() {
     setEditingGroup({
       level: level === 4 ? 3 : level, // GroupForm: 1 lớp | 2 môn | 3 chương
       title: `Sửa ${level === 1 ? '' : level === 2 ? 'môn ' : 'chương '}${groupTitle}`,
-      chapters: inGroup,
+      chapters: ownGroup,
       values: {
         grade: lop !== undefined ? gradeFromKey(lop) : null,
         subject: fromKey(mon),
@@ -236,8 +261,10 @@ export default function Library() {
   async function handleDeleteCourse() {
     if (!course) return
     const n = course.course_recipients?.[0]?.count || 0
+    const linked = inGroup.filter((c) => c.linked).length
     const msg =
-      `${inGroup.length} chủ đề trong khóa KHÔNG bị xóa, chỉ chuyển sang "Chương ngoài khóa".` +
+      `${inGroup.length - linked} chủ đề trong khóa KHÔNG bị xóa, chỉ chuyển sang "Chương ngoài khóa".` +
+      (linked ? ` ${linked} chủ đề lấy từ kho có sẵn chỉ bị gỡ khỏi khóa.` : '') +
       (n ? ` ${n} học sinh đang có khóa sẽ không còn thấy các bài chưa làm (bài đã làm, đã nộp vẫn giữ).` : '')
     if (!(await confirmDelete('khóa', course.title, msg))) return
     setActionError(null)
@@ -268,15 +295,15 @@ export default function Library() {
 
   // Xóa chương = xóa mọi chủ đề trong chương; bài giảng / bài tập giữ lại, chuyển sang "Chưa xếp chủ đề"
   async function handleDeleteSection() {
-    const n = sum(inGroup, 'lessons') + sum(inGroup, 'assignments')
+    const n = sum(ownGroup, 'lessons') + sum(ownGroup, 'assignments')
     const msg =
-      `${inGroup.length} chủ đề trong chương sẽ bị xóa.` +
+      `${ownGroup.length} chủ đề trong chương sẽ bị xóa.` +
       (n ? ` ${n} bài giảng / bài tập KHÔNG bị xóa, chỉ chuyển sang "Chưa xếp chủ đề".` : '')
     if (!(await confirmDelete('chương', groupTitle, msg))) return
     setActionError(null)
     try {
-      unwrap(await supabase.from('chapters').delete().in('id', inGroup.map((c) => c.id)))
-      forgetUrlsWith(inGroup.map((c) => c.id))
+      unwrap(await supabase.from('chapters').delete().in('id', ownGroup.map((c) => c.id)))
+      forgetUrlsWith(ownGroup.map((c) => c.id))
       navigate(libraryUrl(lop, mon, kh))
       reload()
       notifyDeleted('chương')
@@ -307,8 +334,8 @@ export default function Library() {
   // Khóa đầu tiên của một môn đã có chủ đề: hỏi chuyển hết vào khóa này, khỏi sinh nhóm "Chương ngoài khóa"
   async function offerMoveIntoFirstCourse(row) {
     const sameSubject = (x) => keyOf(x.grade) === keyOf(row.grade) && (x.subject || '').toLowerCase() === (row.subject || '').toLowerCase()
-    const loose = chapters.filter((c) => sameSubject(c) && !c.course_id)
-    if (!loose.length || courses.some((k) => k.id !== row.id && sameSubject(k))) return
+    const loose = chapters.filter((c) => sameSubject(c) && !c.course_id && mine(c))
+    if (!loose.length || ownCourses.some((k) => k.id !== row.id && sameSubject(k))) return
     const ok = await askConfirm({
       title: `Chuyển ${loose.length} chủ đề đang có vào khóa này?`,
       message: `Môn ${subjectLabel(row.subject)} đã có ${loose.length} chủ đề. Chọn "Chuyển hết" để mọi chủ đề vào khóa mới; chọn "Để ngoài" thì chúng nằm ở mục "Chương ngoài khóa", chuyển sau cũng được.`,
@@ -360,13 +387,14 @@ export default function Library() {
     notifyError(`Đã xóa ${r.chapters}/${ids.length} chủ đề, ${r.done} bài`, lines.join(' '))
   }
 
-  // Thêm chủ đề mới: điền sẵn lớp / môn / khóa / chương đang xem
+  // Thêm chủ đề mới: điền sẵn lớp / môn / khóa / chương đang xem (khóa Kho chung thì không điền: chủ đề mới thuộc kho mình)
+  const ownCourseId = (cid) => (cid && ownCourses.some((k) => k.id === cid) ? cid : null)
   const preset = current
-    ? { grade: current.grade, subject: current.subject, course_id: current.course_id, section: current.section }
+    ? { grade: current.grade, subject: current.subject, course_id: ownCourseId(current.course_id), section: current.section }
     : {
         grade: gradeFromKey(lop ?? activeGrade),
         subject: mon !== undefined ? fromKey(mon) : 'Vật lý',
-        course_id: course?.id ?? null,
+        course_id: ownCourseId(course?.id),
         section: cd !== undefined ? fromKey(cd) : null,
       }
 
@@ -384,14 +412,14 @@ export default function Library() {
   // menu "⋯" chỉ chứa các thao tác phụ / hàng loạt để tránh trùng lặp.
   const moreGroup = [
     moreBase[1],
-    level === 1 && inGroup.length > 0 && { key: 'edit', icon: 'edit', label: 'Sửa lớp', onSelect: openGroupForm },
-    level >= 2 && inGroup.length > 0 && !pickCh.on && subjectCourses.length > 0 && { key: 'to-course', icon: 'folder', label: 'Chuyển vào khóa', onSelect: () => pickCh.start('course') },
-    inGroup.length > 0 &&
+    level === 1 && ownGroup.length > 0 && { key: 'edit', icon: 'edit', label: 'Sửa lớp', onSelect: openGroupForm },
+    level >= 2 && ownGroup.length > 0 && !pickCh.on && subjectCourses.length > 0 && { key: 'to-course', icon: 'folder', label: 'Chuyển vào khóa', onSelect: () => pickCh.start('course') },
+    ownGroup.length > 0 &&
       (pickCh.on
         ? { key: 'pick', icon: 'close', label: pickCh.mode === 'course' ? 'Thôi chuyển khóa' : 'Thôi xóa nhiều', onSelect: pickCh.stop }
         : { key: 'pick', icon: 'trash', label: level === 3 ? 'Xóa nhiều chương' : 'Xóa nhiều chủ đề', onSelect: () => pickCh.start('delete') }),
-    level === 3 && course && { key: 'delete-course', icon: 'trash', label: 'Xóa khóa', danger: true, onSelect: handleDeleteCourse },
-    level === 4 && inGroup.length > 0 && { key: 'delete-section', icon: 'trash', label: 'Xóa chương này', danger: true, onSelect: handleDeleteSection },
+    level === 3 && courseMine && { key: 'delete-course', icon: 'trash', label: 'Xóa khóa', danger: true, onSelect: handleDeleteCourse },
+    level === 4 && ownGroup.length > 0 && { key: 'delete-section', icon: 'trash', label: 'Xóa chương này', danger: true, onSelect: handleDeleteSection },
   ]
 
   const where = current
@@ -547,7 +575,7 @@ export default function Library() {
 
         {importing && (
           <OutlineImport
-            chapters={chapters}
+            chapters={chapters.filter(mine)}
             defaults={{ grade: preset.grade, subject: preset.subject || 'Vật lý' }}
             onCancel={() => setImporting(false)}
             onDone={(n, first, partial) => {
@@ -566,7 +594,7 @@ export default function Library() {
             chapter={editing}
             subjects={subjects}
             sections={sections}
-            courses={courses}
+            courses={ownCourses}
             nextOrder={chapters.length}
             onCancel={closeForms}
             onSaved={(newId) => {
@@ -583,7 +611,7 @@ export default function Library() {
             group={editingGroup}
             subjects={subjects}
             sections={sections}
-            courses={courses}
+            courses={ownCourses}
             onCancel={closeForms}
             onSaved={(row) => {
               closeForms()
@@ -645,7 +673,7 @@ export default function Library() {
                     Thêm khóa
                   </button>
                 )}
-                {level === 2 && inGroup.length > 0 && (
+                {level === 2 && ownGroup.length > 0 && (
                   <button type="button" className="btn btn-small" onClick={openGroupForm} title="Đổi tên môn hoặc chuyển sang lớp khác">
                     <Icon name="edit" />
                     Sửa môn
@@ -658,19 +686,23 @@ export default function Library() {
                       Giao khóa
                       <span className="count-pill">{course.course_recipients?.[0]?.count || 0}</span>
                     </button>
-                    <button type="button" className="btn btn-small" onClick={() => openCourseForm(course)} title="Đổi tên khóa">
-                      <Icon name="edit" />
-                      Sửa khóa
-                    </button>
+                    {courseMine ? (
+                      <button type="button" className="btn btn-small" onClick={() => openCourseForm(course)} title="Đổi tên khóa">
+                        <Icon name="edit" />
+                        Sửa khóa
+                      </button>
+                    ) : (
+                      <SharedBadge />
+                    )}
                   </>
                 )}
-                {level === 3 && !course && inGroup.length > 0 && !pickCh.on && subjectCourses.length > 0 && (
+                {level === 3 && !course && ownGroup.length > 0 && !pickCh.on && subjectCourses.length > 0 && (
                   <button type="button" className="btn btn-small" onClick={() => pickCh.start('course')} title="Chọn chủ đề rồi chuyển vào một khóa">
                     <Icon name="folder" />
                     Chuyển vào khóa…
                   </button>
                 )}
-                {level === 4 && inGroup.length > 0 && (
+                {level === 4 && ownGroup.length > 0 && (
                   <button type="button" className="btn btn-small" onClick={openGroupForm} title="Đổi tên hoặc chuyển chương">
                     <Icon name="edit" />
                     Sửa chương
@@ -698,6 +730,9 @@ export default function Library() {
                 </button>
               </div>
             )}
+            {level === 3 && courseMine && (
+              <CourseLinks course={course} links={links.filter((x) => x.course_id === course.id)} chapters={realChapters} courses={courses} onChanged={reload} />
+            )}
             {inGroup.length === 0 ? (
               <div className="empty">
                 {level === 1 ? (
@@ -706,7 +741,10 @@ export default function Library() {
                   </>
                 ) : level === 3 && course ? (
                   <>
-                    <p>Khóa chưa có chủ đề nào. Thêm chủ đề mới vào khóa, hoặc mở một chủ đề có sẵn → <b>Sửa chủ đề</b> → chọn khóa này.</p>
+                    <p>
+                      Khóa chưa có chủ đề nào. {courseMine && <>Lấy chủ đề có sẵn bằng ô <b>Thêm chủ đề vào khóa</b> ở trên, hoặc tạo </>}
+                      {courseMine ? 'chủ đề mới trong khóa.' : 'Thêm chủ đề mới vào khóa.'}
+                    </p>
                     <button type="button" className="btn btn-small btn-primary" onClick={addChapter}>
                       <Icon name="plus" />
                       Thêm chủ đề
@@ -739,7 +777,7 @@ export default function Library() {
                 </div>
                 {/* Lớp / môn / khóa: kệ sách hoặc lưới thẻ chương; một chương: băng chuyền; đang Xóa nhiều (cần ô chọn): danh sách */}
                 {level >= 1 && level <= 3 && !pickCh.on ? (
-                  <GradeShelf chapters={inGroup} count={countOf} courses={courses} singleCourse={level === 3} />
+                  <GradeShelf chapters={inGroupAll} count={countOf} courses={courses} singleCourse={level === 3} />
                 ) : level === 4 && !pickCh.on ? (
                   <ChapterCarousel
                     key={`${lop}|${mon}|${kh}|${cd}`}
@@ -748,10 +786,12 @@ export default function Library() {
                     count={countOf}
                     onEdit={openChapterForm}
                     onDelete={(c) => handleDelete(c, countOf(c.lessons) + countOf(c.assignments))}
+                    canEdit={mine}
                   />
                 ) : (
                   <GroupChapters
                     pick={pickCh}
+                    canEdit={mine}
                     chapters={inGroup}
                     showSection={level < 4}
                     pickSections={level === 3 && pickCh.mode === 'delete'}
@@ -761,7 +801,7 @@ export default function Library() {
                 )}
                 <SelectBar
                   sel={pickCh}
-                  visible={inGroup.map(chapterItem)}
+                  visible={ownGroup.map(chapterItem)}
                   onDelete={deleteChosenChapters}
                   extra={
                     pickCh.mode === 'course' ? (
@@ -804,8 +844,8 @@ export default function Library() {
 // Chủ đề dưới dạng mục chọn nhiều; n = số bài giảng + bài tập bên trong
 const chapterItem = (c) => ({ kind: 'chapter', id: c.id, title: c.title, n: countOf(c.lessons) + countOf(c.assignments) })
 
-// pickSections: tiêu đề chương có ô chọn cả chương (Xóa nhiều chương trong khóa)
-function GroupChapters({ pick, chapters, showSection, pickSections, onEdit, onDelete }) {
+// pickSections: tiêu đề chương có ô chọn cả chương (Xóa nhiều chương trong khóa); canEdit(c) false: Kho chung, không chọn / sửa / xóa
+function GroupChapters({ pick, chapters, showSection, pickSections, canEdit, onEdit, onDelete }) {
   const groups = []
   for (const c of chapters) {
     const k = showSection ? `${keyOf(c.grade)}|${keyOf(c.subject)}|${keyOf(c.section)}` : 'all'
@@ -820,8 +860,8 @@ function GroupChapters({ pick, chapters, showSection, pickSections, onEdit, onDe
           <label className="section-title assign-title">
             <input
               type="checkbox"
-              checked={g.items.every((c) => pick.has('chapter', c.id))}
-              onChange={(e) => pick.setAll(g.items.map(chapterItem), e.target.checked)}
+              checked={g.items.filter(canEdit).every((c) => pick.has('chapter', c.id))}
+              onChange={(e) => pick.setAll(g.items.filter(canEdit).map(chapterItem), e.target.checked)}
             />
             {g.title}
           </label>
@@ -833,7 +873,7 @@ function GroupChapters({ pick, chapters, showSection, pickSections, onEdit, onDe
           <div key={c.id} className={pick.has('chapter', c.id) ? 'list-item list-item-row is-picked' : 'list-item list-item-row'}>
             <div style={{ minWidth: 0 }}>
               <div className="list-item-title assign-title">
-                <SelectCheck sel={pick} item={chapterItem(c)} />
+                {canEdit(c) && <SelectCheck sel={pick} item={chapterItem(c)} />}
                 <Link to={chapterUrl(c.id)} style={{ color: 'inherit' }}>
                   {c.title}
                 </Link>
@@ -854,14 +894,20 @@ function GroupChapters({ pick, chapters, showSection, pickSections, onEdit, onDe
                 <Icon name="open" />
                 Mở
               </Link>
-              <button type="button" className="btn btn-small" onClick={() => onEdit(c)}>
-                <Icon name="edit" />
-                Sửa
-              </button>
-              <button type="button" className="btn btn-small btn-danger" onClick={() => onDelete(c)}>
-                <Icon name="trash" />
-                Xóa
-              </button>
+              {canEdit(c) ? (
+                <>
+                  <button type="button" className="btn btn-small" onClick={() => onEdit(c)}>
+                    <Icon name="edit" />
+                    Sửa
+                  </button>
+                  <button type="button" className="btn btn-small btn-danger" onClick={() => onDelete(c)}>
+                    <Icon name="trash" />
+                    Xóa
+                  </button>
+                </>
+              ) : (
+                !c.owner_id && <SharedBadge /> // chủ đề của mình được khóa trỏ tới: không nhãn, sửa ở chính chủ đề
+              )}
             </div>
           </div>
         ))}

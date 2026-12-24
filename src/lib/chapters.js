@@ -35,10 +35,22 @@ export function sortChapters(list) {
 // Chủ đề chưa ghi lớp cũng tính; học sinh chưa ghi lớp thì lấy hết.
 // Đặt grade = lớp của học sinh để cây gom về một lớp, bắt đầu từ Môn.
 export async function fetchStudentChapters(myGrade) {
-  const raw = unwrap(await supabase.from('chapters').select('id, title, section, grade, subject, sort_order, course_id, course:courses(id, title, grade, subject, sort_order)'))
-  // Khóa không được giao (RLS ẩn) thì coi như chủ đề ngoài khóa
-  const rows = raw.map((c) => (c.course ? c : { ...c, course_id: null }))
-  // Chủ đề thuộc khóa được giao vẫn tính dù khóa của lớp khác (gia sư giao khóa lớp 12 cho học sinh lớp 11)
+  const course = 'course:courses!chapters_course_id_fkey(id, title, grade, subject, sort_order)'
+  const [raw, links] = await Promise.all([
+    supabase.from('chapters').select(`id, title, section, grade, subject, sort_order, course_id, ${course}`).then(unwrap),
+    // Khóa riêng của giáo viên trỏ tới chủ đề (RLS: chỉ liên kết của khóa được giao cho mình)
+    supabase.from('course_chapters').select(`chapter_id, sort_order, course:courses(id, title, grade, subject, sort_order)`).then(unwrap),
+  ])
+  // Khóa của chủ đề không được giao (RLS ẩn): xếp vào khóa riêng được giao đang trỏ tới nó, không có thì coi như ngoài khóa.
+  // Cây lọc (FilterTree) mỗi chủ đề một chỗ; Thư viện học sinh hiện đủ mọi khóa bằng withLinked.
+  const rows = raw.map((c) => {
+    if (c.course) return c
+    const k = links.find((l) => l.chapter_id === c.id && l.course)
+    return k
+      ? { ...c, course_id: k.course.id, course: k.course, grade: k.course.grade ?? c.grade, subject: k.course.subject ?? c.subject, sort_order: k.sort_order }
+      : { ...c, course_id: null }
+  })
+  // Chủ đề thuộc khóa được giao vẫn tính dù khóa của lớp khác (giáo viên giao khóa lớp 12 cho học sinh lớp 11)
   const mine = rows.filter((c) => myGrade == null || c.grade == null || c.grade === myGrade || c.course_id)
   return sortChapters(mine.map((c) => ({ ...c, grade: studentGrade(c, myGrade) })))
 }
@@ -49,13 +61,55 @@ export const studentGrade = (c, myGrade) => (c.course_id && c.grade != null ? c.
 
 export async function fetchChapters() {
   return sortChapters(
-    unwrap(await supabase.from('chapters').select('id, title, section, grade, subject, sort_order, created_at, course_id, course:courses(id, title, grade, subject, sort_order)'))
+    unwrap(await supabase.from('chapters').select('id, title, section, grade, subject, sort_order, created_at, course_id, owner_id, course:courses!chapters_course_id_fkey(id, title, grade, subject, sort_order)'))
   )
 }
 
-// Khóa học (gia sư: mọi khóa; học sinh: RLS chỉ trả khóa được giao)
+// Kho của một dòng (bài, chủ đề, khóa, thư mục): owner_id trống = kho gốc, chỉ admin sửa; có chủ = kho riêng, chỉ chủ sửa
+// (giống can_edit_content trong schema.sql). Giáo viên chỉ đọc được kho gốc + của mình nên "không sửa được" = "Kho chung".
+/** @param {{ owner_id?: string | null } | null | undefined} row @param {{ id?: string, role?: string } | null | undefined} profile */
+export const canEditOwned = (row, profile) => (row?.owner_id ? row.owner_id === profile?.id : profile?.role === 'admin')
+
+// ----- Khóa riêng TRỎ tới chủ đề có sẵn (bảng course_chapters, không chép) -----
+// Thêm cho mỗi liên kết một dòng của chủ đề đặt trong khóa đó: lớp + môn của khóa, thứ tự + nhãn buổi (session_label) của
+// liên kết, cờ `linked` (dòng này không sửa / xóa / chuyển được như chủ đề thật của khóa). Một chủ đề vì vậy có thể có
+// nhiều dòng cùng id (mỗi khóa một dòng). Bỏ qua liên kết tới chủ đề / khóa không đọc được và chủ đề đã thuộc chính khóa đó.
+/**
+ * @param {any[]} chapters
+ * @param {{ course_id: string, chapter_id: string, sort_order?: number, session_label?: string | null }[]} links
+ * @param {any[]} courses
+ */
+export function withLinked(chapters, links, courses) {
+  const placed = []
+  for (const l of links) {
+    const c = chapters.find((x) => x.id === l.chapter_id)
+    const k = courses.find((x) => x.id === l.course_id)
+    if (!c || !k || c.course_id === k.id) continue
+    placed.push({
+      ...c,
+      course_id: k.id,
+      course: k,
+      grade: k.grade ?? c.grade,
+      subject: k.subject ?? c.subject,
+      sort_order: l.sort_order ?? 0,
+      session_label: l.session_label || null,
+      linked: true,
+    })
+  }
+  return placed.length ? sortChapters([...chapters, ...placed]) : chapters
+}
+
+// Mỗi chủ đề một dòng (bỏ dòng lặp do liên kết), ưu tiên dòng thật
+/** @param {any[]} list */
+export function uniqueChapters(list) {
+  const byId = new Map()
+  for (const c of list) if (!byId.has(c.id) || !c.linked) byId.set(c.id, c)
+  return [...byId.values()]
+}
+
+// Khóa học (giáo viên: mọi khóa; học sinh: RLS chỉ trả khóa được giao)
 export async function fetchCourses() {
-  return unwrap(await supabase.from('courses').select('id, title, grade, subject, sort_order').order('sort_order').order('title'))
+  return unwrap(await supabase.from('courses').select('id, title, grade, subject, sort_order, owner_id').order('sort_order').order('title'))
 }
 
 // Nhãn nhóm ngắn gọn cho ô chọn: "Lớp 11 · Vật lý · Chương 2: Sóng"
@@ -69,7 +123,8 @@ export const keyOf = (v) => (v === null || v === undefined || v === '' ? '-' : S
 const same = (v, key) => keyOf(v) === key
 
 // [{ key, grade, subjects: [{ key, subject, courses: [{ key, course, sections }], sections }] }]
-// subject.sections: mọi chương của môn (gộp các khóa) cho chỗ chưa cần biết khóa (ô lọc, ô chọn, báo cáo).
+// subject.sections: mọi chương của môn (gộp các khóa) cho chỗ chưa cần biết khóa (ô lọc, ô chọn, báo cáo);
+// dòng liên kết (withLinked) chỉ nằm trong khóa của nó, không tính lần nữa ở đây.
 // courses: danh sách khóa để lấy tên + hiện cả khóa chưa có chủ đề; khóa chưa xếp ('-') luôn đứng cuối.
 /** @param {any[]} chapters @param {any[]} [courses] */
 export function buildTree(chapters, courses = []) {
@@ -94,7 +149,7 @@ export function buildTree(chapters, courses = []) {
   }
   for (const c of sortChapters(chapters)) {
     const s = subjectOf(c.grade, c.subject)
-    sectionIn(s.sections, c.section).chapters.push(c)
+    if (!c.linked) sectionIn(s.sections, c.section).chapters.push(c)
     sectionIn(courseOf(s, c.course_id ?? null).sections, c.section).chapters.push(c)
   }
   for (const k of courses) courseOf(subjectOf(k.grade, k.subject), k.id)
@@ -110,23 +165,23 @@ export function buildTree(chapters, courses = []) {
   return tree
 }
 
-// Link tới một nhóm trong Thư viện: libraryUrl('11', 'Vật lý', '<id khóa>', 'Chương 2') → /tutor/library?lop=11&mon=...&kh=...&cd=...
+// Link tới một nhóm trong Thư viện: libraryUrl('11', 'Vật lý', '<id khóa>', 'Chương 2') → /teacher/library?lop=11&mon=...&kh=...&cd=...
 // Nhận key (đã qua keyOf); không truyền gì → trang Thư viện. kh bỏ trống (undefined) = gộp mọi khóa của môn
 const LEVELS = ['lop', 'mon', 'kh', 'cd']
 export function libraryUrl(...keys) {
   const p = new URLSearchParams()
   LEVELS.forEach((name, i) => keys[i] !== undefined && p.set(name, keys[i]))
   const q = p.toString()
-  return q ? `/tutor/library?${q}` : '/tutor/library'
+  return q ? `/teacher/library?${q}` : '/teacher/library'
 }
-export const chapterUrl = (id) => `/tutor/library/${id}`
+export const chapterUrl = (id) => `/teacher/library/${id}`
 // Thư viện học sinh (/student/library?mon=...&kh=...&cd=...): học sinh chỉ có một lớp nên bỏ "lop";
 // cùng thứ tự tham số với libraryUrl để dùng chung GradeShelf / libraryCrumbs
-export const studentLibraryUrl = (_lop, mon, kh, cd) => libraryUrl(undefined, mon, kh, cd).replace('/tutor/', '/student/')
+export const studentLibraryUrl = (_lop, mon, kh, cd) => libraryUrl(undefined, mon, kh, cd).replace('/teacher/', '/student/')
 // Như trên nhưng giữ "lop" khi khác lớp của học sinh (bài của khóa lớp khác)
 export const studentLibraryUrlFor = (myLop) => (lop, mon, kh, cd) =>
-  libraryUrl(lop === myLop ? undefined : lop, mon, kh, cd).replace('/tutor/', '/student/')
-// Mục "Chưa xếp chủ đề" của Thư viện gia sư (/tutor/library/chua-xep): bài có chapter_id trống
+  libraryUrl(lop === myLop ? undefined : lop, mon, kh, cd).replace('/teacher/', '/student/')
+// Mục "Chưa xếp chủ đề" của Thư viện giáo viên (/teacher/library/chua-xep): bài có chapter_id trống
 export const UNSORTED = 'chua-xep'
 
 // Giá trị thật từ key trên URL ('-' → null)

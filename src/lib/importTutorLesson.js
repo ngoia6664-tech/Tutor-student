@@ -1,6 +1,13 @@
 // Chuyển file định dạng "tutor-lesson/v1" (lý thuyết + trắc nghiệm + điền khuyết + tự luận)
 // thành: 1 bài giảng + tối đa 2 bài tập (làm trên lớp / về nhà, theo trường "assignment").
 
+import { unified } from 'unified'
+import remarkParse from 'remark-parse'
+import remarkMath from 'remark-math'
+import remarkGfm from 'remark-gfm'
+import { IMAGE_TOKEN, imageTokenIndex } from '../components/markdownContent.js'
+import { isSafeImageDataUri } from './svg.js'
+
 // Dấu phân trang bài giảng (trùng với PAGE_BREAK trong components/LessonView.jsx)
 const PAGE_BREAK = '<!-- trang -->'
 
@@ -9,7 +16,9 @@ const TYPE_TITLE ={ classwork: 'Bài tập trên lớp', homework: 'Bài tập v
 const str = (v) => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v))
 const arr = (v) => (Array.isArray(v) ? v : [])
 const bullets = (list) => arr(list).map(str).filter(Boolean).map((x) => `- ${x}`).join('\n')
-const numbered = (list) => arr(list).map(str).filter(Boolean).map((x, i) => `${i + 1}. ${x}`).join('\n')
+// File đã tự đánh số ("1. Tên mục") thì bỏ số đó, kẻo thành "1. 1. Tên mục"
+const unnumber = (x) => x.replace(/^\d{1,2}[.)]\s+/, '')
+const numbered = (list) => arr(list).map(str).filter(Boolean).map((x, i) => `${i + 1}. ${unnumber(x)}`).join('\n')
 const join = (parts) => parts.filter((p) => p && p.trim()).join('\n\n')
 
 // "11", 11, "Lớp 11" → 11; không rõ → null
@@ -110,17 +119,92 @@ function buildLessonMd(lesson, warnings) {
 }
 
 // Hình của câu hỏi ("images": [{ src, caption }]) → ảnh Markdown, bỏ hình trùng src
-function imagesMd(list, where, warnings, seen = new Set()) {
+const imageSrc = (d) => str(d?.src).replace(/\s+/g, '')
+
+function imagesMd(list, where, warnings, seen = new Set(), safeMarkdown = false) {
   return arr(list)
     .filter((d) => {
-      const key = str(d?.src).replace(/\s+/g, '')
+      const key = imageSrc(d)
       if (seen.has(key)) return false
       seen.add(key)
       return true
     })
-    .map((d) => diagramMd(d, where, warnings))
+    .map((d) => {
+      if (!safeMarkdown) return diagramMd(d, where, warnings)
+      const md = tokenImageMd(d)
+      if (!md) warnings.push(`${where}: bỏ qua một hình vì "src" không phải ảnh base64 hợp lệ hoặc link https hợp lệ.`)
+      return md
+    })
     .filter(Boolean)
     .join('\n\n')
+}
+
+const markdownParser = unified().use(remarkParse).use(remarkMath).use(remarkGfm, { singleTilde: false }).freeze()
+const tokenExcluded = new Set(['link', 'linkReference', 'image', 'imageReference', 'definition', 'code', 'inlineCode', 'math', 'inlineMath', 'html'])
+
+function tokenImageMd(image) {
+  const src = imageSrc(image)
+  let url = src
+  if (!isSafeImageDataUri(src)) {
+    if (!/^https:\/\//i.test(src)) return ''
+    try {
+      url = new URL(src).href.replace(/[<>|\\]/g, (ch) => encodeURIComponent(ch))
+    } catch {
+      return ''
+    }
+  }
+  const caption = str(image?.caption).replace(/[\r\n]/g, ' ').replace(/[&<>\[\]\\"|*_~\x60]/g, (ch) => `&#${ch.charCodeAt(0)};`)
+  const destination = url.replace(/&/g, '&amp;')
+  return caption ? `![${caption}](<${destination}> "${caption}")` : `![](<${destination}>)`
+}
+
+function imageScope(list, where, tokenWarnings) {
+  const pictures = arr(list)
+  const used = new Set()
+  let active = false
+
+  function place(value, location = where) {
+    const md = str(value)
+    if (!md.includes('{{img:')) return md
+    const edits = []
+    function walk(node) {
+      if (tokenExcluded.has(node.type)) return
+      if (node.type !== 'text') {
+        node.children?.forEach(walk)
+        return
+      }
+      // Dùng vị trí nguồn để giữ nguyên dấu thoát và bố cục Markdown quanh token.
+      const { start, end } = node.position
+      for (const match of md.slice(start.offset, end.offset).matchAll(IMAGE_TOKEN)) {
+        active = true
+        const index = imageTokenIndex(match[1])
+        const picture = pictures[index]
+        const src = imageSrc(picture)
+        let replacement = ''
+        let reason = ''
+        if (index < 0) reason = 'Chỉ số phải là số nguyên không âm.'
+        else if (!pictures.length) reason = 'Danh sách ảnh ở đây đang rỗng.'
+        else if (index >= pictures.length) reason = `Chỉ số ngoài phạm vi (0–${pictures.length - 1}).`
+        else if (!used.has(src)) {
+          replacement = tokenImageMd(picture)
+          if (replacement) used.add(src)
+          else reason = 'Ảnh được trỏ tới có nguồn không hợp lệ.'
+        }
+        if (reason) tokenWarnings.push({ location, token: match[0], reason })
+        edits.push({ offset: start.offset + match.index, length: match[0].length, replacement })
+      }
+    }
+    walk(markdownParser.parse(md))
+    let cursor = 0
+    const parts = edits.map(({ offset, length, replacement }) => {
+      const part = md.slice(cursor, offset) + replacement
+      cursor = offset + length
+      return part
+    })
+    return parts.join('') + md.slice(cursor)
+  }
+
+  return { place, used, get active() { return active } }
 }
 
 // ----- Câu hỏi -----
@@ -135,45 +219,52 @@ function noteBlock(note, includeNotes) {
 }
 
 // Điền khuyết: mỗi ý (a, b, c...) là một ô để học sinh gõ đáp án
-function fromFillBlank(fb, includeNotes, warnings = []) {
-  const items = arr(fb.items).map((it, i) => ({
-    id: str(it.id) || String.fromCharCode(97 + i),
-    statement: str(it.statement),
-    answer: str(it.answer),
-  }))
+function fromFillBlank(fb, includeNotes, warnings, tokenWarnings) {
+  const where = `Câu ${str(fb.id)}`
+  const scope = imageScope(fb.images, where, tokenWarnings)
+  // Dữ liệu điền khuyết cũ chỉ hiển thị lời nhắc mặc định và nội dung từng ô.
+  const stem = str(fb.stem).includes('{{img:') ? scope.place(fb.stem) : ''
+  const items = arr(fb.items).map((it, i) => {
+    const id = str(it.id) || String.fromCharCode(97 + i)
+    return { id, statement: scope.place(it.statement, `${where} ý ${id}`), answer: str(it.answer) }
+  })
+  const note = scope.place(includeNotes ? fb.note : '')
   return {
     type: normalizeType(fb.assignment),
     flagged: !!str(fb.note),
     exercise: {
       source_key: str(fb.id),
       kind: 'fill_blank',
-      question_md: join([levelLine(fb.level), 'Điền vào chỗ trống:', imagesMd(fb.images, `Câu ${str(fb.id)}`, warnings)]),
+      question_md: join([levelLine(fb.level), 'Điền vào chỗ trống:', stem, imagesMd(fb.images, where, warnings, scope.used, scope.active)]),
       options: items.map(({ id, statement }) => ({ id, statement })),
       correct: Object.fromEntries(items.map(({ id, answer }) => [id, answer])),
       answer_md: items.map((it) => `**${it.id})** ${it.answer}`).join('\n\n'),
-      method_md: join([noteBlock(fb.note, includeNotes), fb.source ? `_Nguồn: ${str(fb.source)}_` : '']),
+      method_md: join([noteBlock(note, includeNotes), fb.source ? `_Nguồn: ${str(fb.source)}_` : '']),
     },
   }
 }
 
 // Trắc nghiệm: phương án hiện thành nút chọn; lý do đúng/sai chỉ nằm ở lời giải
-function fromMcq(q, includeNotes, warnings = []) {
-  const options = arr(q.options).map((o, i) => ({
-    label: str(o.label) || String.fromCharCode(65 + i),
-    text: str(o.text),
-    reason: str(o.reason),
-  }))
+function fromMcq(q, includeNotes, warnings, tokenWarnings) {
+  const where = `Câu ${str(q.id)}`
+  const scope = imageScope(q.images, where, tokenWarnings)
+  const stem = scope.place(q.stem)
+  const hadStemToken = scope.active
+  const options = arr(q.options).map((o, i) => {
+    const label = str(o.label) || String.fromCharCode(65 + i)
+    return { label, text: scope.place(o.text, `${where} phương án ${label}`), reason: str(o.reason) }
+  })
   const correct = options.find((o) => o.label === str(q.answer))
   const head = levelLine(q.level)
-  const pics = imagesMd(q.images, `Câu ${str(q.id)}`, warnings)
   const method_md = join([
-    q.core ? `**Cốt lõi:** ${str(q.core)}` : '',
-    options.some((o) => o.reason) ? `**Phân tích từng phương án:**\n\n${options.map((o) => `- **${o.label}.** ${o.reason}`).join('\n')}` : '',
-    noteBlock(q.note, includeNotes),
+    q.core ? `**Cốt lõi:** ${scope.place(q.core, `${where} phần cốt lõi`)}` : '',
+    options.some((o) => o.reason) ? `**Phân tích từng phương án:**\n\n${options.map((o) => `- **${o.label}.** ${scope.place(o.reason, `${where} lý do ${o.label}`)}`).join('\n')}` : '',
+    noteBlock(scope.place(includeNotes ? q.note : ''), includeNotes),
     q.source ? `_Nguồn: ${str(q.source)}_` : '',
   ])
+  const pics = imagesMd(q.images, where, warnings, scope.used, scope.active)
 
-  // Không xác định được phương án đúng → giữ dạng tự luận để gia sư tự chấm
+  // Không xác định được phương án đúng → giữ dạng tự luận để giáo viên tự chấm
   if (options.length < 2 || !correct) {
     return {
       type: normalizeType(q.assignment),
@@ -182,7 +273,7 @@ function fromMcq(q, includeNotes, warnings = []) {
       exercise: {
         source_key: str(q.id),
         kind: 'essay',
-        question_md: join([head, str(q.stem), pics, options.map((o) => `- **${o.label}.** ${o.text}`).join('\n')]),
+        question_md: join([head, stem, pics, options.map((o) => `- **${o.label}.** ${o.text}`).join('\n')]),
         answer_md: str(q.answer),
         method_md,
       },
@@ -191,10 +282,11 @@ function fromMcq(q, includeNotes, warnings = []) {
   return {
     type: normalizeType(q.assignment),
     flagged: !!str(q.note),
+    hadStemToken,
     exercise: {
       source_key: str(q.id),
       kind: 'mcq',
-      question_md: join([head, str(q.stem), pics]),
+      question_md: join([head, stem, pics]),
       options: options.map(({ label, text }) => ({ label, text })),
       correct: correct.label,
       answer_md: `**${correct.label}.** ${correct.text}`,
@@ -227,40 +319,52 @@ function splitTfStem(stem) {
   return { lead: t.slice(0, m.index).trim(), statement: t.slice(m.index + m[0].length).trim() }
 }
 
-function fromTfGroup(items, includeNotes, warnings = []) {
+function fromTfGroup(items, includeNotes, warnings, tokenWarnings) {
   const rows = items.map((q, i) => {
     const pick = arr(q.options).find((o) => str(o.label) === str(q.answer))
     const { lead, statement } = splitTfStem(q.stem)
-    return { q, id: tfLetter(q) || String.fromCharCode(97 + i), lead, statement, value: pick ? lc(pick.text) === 'đúng' : null }
+    const where = `Câu ${str(q.id)}`
+    const scope = imageScope(q.images, where, tokenWarnings)
+    return { q, id: tfLetter(q) || String.fromCharCode(97 + i), lead, statement: scope.place(statement), value: pick ? lc(pick.text) === 'đúng' : null, scope }
   })
-  const lead = rows.find((r) => r.lead)?.lead || ''
   const first = items[0]
+  const where = `Câu ${str(first.id)}`
+  const leadRow = rows.find((r) => r.lead)
+  // File cũ lặp ảnh đề dẫn trong images của các ý. Danh sách riêng giúp đặt token
+  // trong đề dẫn mà không suy đoán ảnh nào là ảnh chung.
+  const leadImages = items.find((q) => Array.isArray(q.lead_images))?.lead_images
+  const leadScope = imageScope(leadImages, `Câu ${tfGroupKey(first)} (đề dẫn)`, tokenWarnings)
+  const lead = leadScope.place(leadRow?.lead)
+  const method_md = join([
+    rows.some((r) => str(r.q.core)) ? rows.map((r) => `- **${r.id})** ${r.value ? 'Đúng' : 'Sai'}: ${r.scope.place(r.q.core)}`).join('\n') : '',
+    includeNotes ? rows.filter((r) => str(r.q.note)).map((r) => `**Lưu ý ${r.id}):** ${r.scope.place(r.q.note)}`).join('\n\n') : '',
+    first.source ? `_Nguồn: ${str(first.source).replace(/\s*câu\s*\d+\s*$/i, '')}_` : '',
+  ])
+  const scopes = [leadScope, ...rows.map((r) => r.scope)]
+  const used = new Set(scopes.flatMap((scope) => [...scope.used]))
+  const pics = imagesMd([...arr(leadImages), ...items.flatMap((q) => arr(q.images))], where, warnings, used, !!leadImages || scopes.some((s) => s.active))
   return {
     type: normalizeType(first.assignment),
     flagged: items.some((q) => str(q.note)),
     exercise: {
       source_key: tfGroupKey(first),
       kind: 'true_false',
-      question_md: join([levelLine(first.level), lead || 'Chọn Đúng hoặc Sai cho mỗi ý sau:', imagesMd(items.flatMap((q) => arr(q.images)), `Câu ${str(first.id)}`, warnings)]),
+      question_md: join([levelLine(first.level), lead || 'Chọn Đúng hoặc Sai cho mỗi ý sau:', pics]),
       options: rows.map((r) => ({ id: r.id, statement: r.statement })),
       correct: Object.fromEntries(rows.map((r) => [r.id, r.value])),
       answer_md: rows.map((r) => `**${r.id})** ${r.value ? 'Đúng' : 'Sai'}`).join(' · '),
-      method_md: join([
-        rows.some((r) => str(r.q.core)) ? rows.map((r) => `- **${r.id})** ${r.value ? 'Đúng' : 'Sai'}: ${str(r.q.core)}`).join('\n') : '',
-        includeNotes ? rows.filter((r) => str(r.q.note)).map((r) => `**Lưu ý ${r.id}):** ${str(r.q.note)}`).join('\n\n') : '',
-        first.source ? `_Nguồn: ${str(first.source).replace(/\s*câu\s*\d+\s*$/i, '')}_` : '',
-      ]),
+      method_md,
     },
   }
 }
 
 // Trắc nghiệm: gom các ý Đúng/Sai liên tiếp cùng câu (tối đa 4 ý) thành 1 câu đúng/sai, còn lại giữ trắc nghiệm
-function convertMcqList(list, includeNotes, warnings = []) {
+function convertMcqList(list, includeNotes, warnings, tokenWarnings) {
   const out = []
   for (let i = 0; i < list.length; ) {
     const q = list[i]
     if (!isTfItem(q)) {
-      out.push(fromMcq(q, includeNotes, warnings))
+      out.push(fromMcq(q, includeNotes, warnings, tokenWarnings))
       i++
       continue
     }
@@ -270,8 +374,8 @@ function convertMcqList(list, includeNotes, warnings = []) {
       group.push(list[i + group.length])
     }
     const ok = group.every((g) => arr(g.options).some((o) => str(o.label) === str(g.answer)))
-    if (ok) out.push(fromTfGroup(group, includeNotes, warnings))
-    else group.forEach((g) => out.push(fromMcq(g, includeNotes, warnings)))
+    if (ok) out.push(fromTfGroup(group, includeNotes, warnings, tokenWarnings))
+    else group.forEach((g) => out.push(fromMcq(g, includeNotes, warnings, tokenWarnings)))
     i += group.length
   }
   return out
@@ -280,44 +384,37 @@ function convertMcqList(list, includeNotes, warnings = []) {
 // "Trắc nghiệm trả lời ngắn": đáp án là một số / cụm ngắn → máy chấm được
 const isShortProblem = (p, typeTitle) => /trả\s*lời\s*ngắn/i.test(`${typeTitle} ${str(p.source)}`) && /^[^\n]{1,40}$/.test(str(p.answer))
 
-function fromProblem(p, typeTitle, includeNotes, warnings = []) {
-  const pics = imagesMd(p.images, `Bài ${str(p.id)}`, warnings)
-  if (isShortProblem(p, typeTitle)) {
-    return {
-      type: normalizeType(p.assignment),
-      flagged: !!str(p.note),
-      exercise: {
-        source_key: str(p.id),
-        kind: 'short',
-        question_md: join([str(p.statement), pics]),
-        correct: str(p.answer),
-        answer_md: str(p.answer),
-        method_md: join([
-          arr(p.solution).length ? `**Lời giải:**\n\n${numbered(p.solution)}` : '',
-          noteBlock(p.note, includeNotes),
-          p.source ? `_Nguồn: ${str(p.source)}_` : '',
-        ]),
-      },
-    }
-  }
+function fromProblem(p, typeTitle, includeNotes, warnings, tokenWarnings) {
+  const where = `Bài ${str(p.id)}`
+  const scope = imageScope(p.images, where, tokenWarnings)
+  const short = isShortProblem(p, typeTitle)
+  const statement = scope.place(p.statement)
+  const hadStemToken = scope.active
+  const answer = short ? str(p.answer) : scope.place(p.answer, `${where} đáp án`)
+  // Đánh số từng bước trước khi thay token để bước chỉ chứa token vẫn giữ số cũ.
+  const solution = arr(p.solution).map(str).filter(Boolean)
+  const method_md = join([
+    arr(p.solution).length ? `**Lời giải:**\n\n${solution.map((step, i) => `${i + 1}. ${scope.place(unnumber(step), `${where} lời giải bước ${i + 1}`)}`).join('\n')}` : '',
+    noteBlock(scope.place(includeNotes ? p.note : ''), includeNotes),
+    p.source ? `_Nguồn: ${str(p.source)}_` : '',
+  ])
+  const pics = imagesMd(p.images, where, warnings, scope.used, scope.active)
   return {
     type: normalizeType(p.assignment),
     flagged: !!str(p.note),
+    hadStemToken,
     exercise: {
       source_key: str(p.id),
-      kind: 'essay',
-      question_md: join([typeTitle ? `_${typeTitle}_` : '', str(p.statement), pics]),
-      answer_md: str(p.answer),
-      method_md: join([
-        arr(p.solution).length ? `**Lời giải:**\n\n${numbered(p.solution)}` : '',
-        noteBlock(p.note, includeNotes),
-        p.source ? `_Nguồn: ${str(p.source)}_` : '',
-      ]),
+      kind: short ? 'short' : 'essay',
+      question_md: join([!short && typeTitle ? `_${typeTitle}_` : '', statement, pics]),
+      ...(short ? { correct: answer } : {}),
+      answer_md: answer,
+      method_md,
     },
   }
 }
 
-// Trả về { drafts, warnings, flags }
+// Trả về { drafts, warnings, flags } và imageTokenWarnings nếu có lỗi token.
 export function convertTutorLessonV1(obj, { includeNotes = true } = {}) {
   const lesson = obj.lesson
   if (!lesson || typeof lesson !== 'object') throw new Error('File "tutor-lesson/v1" thiếu đối tượng "lesson".')
@@ -326,6 +423,7 @@ export function convertTutorLessonV1(obj, { includeNotes = true } = {}) {
   if (!topic) throw new Error('Thiếu "lesson.topic" (tên bài).')
 
   const warnings = []
+  const imageTokenWarnings = []
   const drafts = []
 
   // Tên chủ đề (topic) đã hiện ở nhóm/nhãn chủ đề, nên tên bài chỉ cần "part"
@@ -342,10 +440,10 @@ export function convertTutorLessonV1(obj, { includeNotes = true } = {}) {
   // Gom câu hỏi theo loại bài: điền khuyết → trắc nghiệm → tự luận
   const ex = lesson.exercises || {}
   const converted = [
-    ...arr(ex.fill_blank).map((fb) => fromFillBlank(fb, includeNotes, warnings)),
-    ...convertMcqList(arr(ex.mcq), includeNotes, warnings),
-    ...arr(ex.problem_types).flatMap((pt) => arr(pt.problems).map((p) => fromProblem(p, str(pt.title), includeNotes, warnings))),
-  ].filter((c) => c.exercise.question_md.trim())
+    ...arr(ex.fill_blank).map((fb) => fromFillBlank(fb, includeNotes, warnings, imageTokenWarnings)),
+    ...convertMcqList(arr(ex.mcq), includeNotes, warnings, imageTokenWarnings),
+    ...arr(ex.problem_types).flatMap((pt) => arr(pt.problems).map((p) => fromProblem(p, str(pt.title), includeNotes, warnings, imageTokenWarnings))),
+  ].filter((c) => c.exercise.question_md.trim() || c.hadStemToken)
   const invalid = converted.filter((c) => c.invalid).length
   if (invalid) warnings.push(`${invalid} câu trắc nghiệm không xác định được phương án đúng, đã chuyển thành câu tự luận.`)
 
@@ -372,6 +470,7 @@ export function convertTutorLessonV1(obj, { includeNotes = true } = {}) {
   return {
     drafts,
     warnings,
+    ...(imageTokenWarnings.length ? { imageTokenWarnings } : {}),
     flags: arr(lesson.review_flags).map(str).filter(Boolean),
     // Chủ đề = topic (vd. Chủ đề 4), chương = chapter (vd. Chuyên đề 2: Sóng), kèm lớp + môn; course = tên khóa (tùy chọn)
     chapter: { title: topic, section: str(lesson.chapter), grade: toGrade(lesson.grade), subject: str(lesson.subject), course: str(lesson.course) },

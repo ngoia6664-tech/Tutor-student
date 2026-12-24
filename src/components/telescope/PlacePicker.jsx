@@ -37,7 +37,7 @@ export default function PlacePicker({ current, shop, notice, onChoose, onClose }
               </button>
             </span>
           ) : data?.isTutor ? (
-            <span className="tpick-stars">Gia sư: xem trước các địa điểm đã hoàn thiện</span>
+            <span className="tpick-stars">Giáo viên: xem trước các địa điểm đã hoàn thiện</span>
           ) : (
             <span className="tpick-stars">
               ⭐ <b>{Number.isFinite(data?.stars) ? data.stars : '—'}</b> Sao

@@ -4,13 +4,17 @@ import Loading from './Loading.jsx'
 import ErrorBox from './ErrorBox.jsx'
 import Icon from './Icon.jsx'
 
-// Chặn trang theo vai trò: sai vai trò thì chuyển về trang của mình
-export default function ProtectedRoute({ role, children }) {
+/** Trang đầu của mỗi vai trò @param {string} role */
+export const homeOf = (role) => (role === 'student' ? '/student' : role === 'admin' ? '/admin' : '/teacher')
+
+// Chặn trang theo vai trò (roles: mảng): sai vai trò thì chuyển về trang của mình
+export default function ProtectedRoute({ roles, children, redirect = true }) {
   const { session, profile, profileError, loading, signOut, reloadProfile } = useAuth()
   const location = useLocation()
 
   if (loading) return <Loading full text="Đang kiểm tra đăng nhập..." />
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  const denied = <p role="alert">Hãy quay lại Kho và đăng nhập bằng tài khoản giáo viên hoặc quản trị viên.</p>
+  if (!session) return redirect ? <Navigate to="/login" replace state={{ from: location.pathname + location.search }} /> : denied
   if (profileError || !profile) {
     return (
       <div className="page narrow">
@@ -23,6 +27,6 @@ export default function ProtectedRoute({ role, children }) {
       </div>
     )
   }
-  if (profile.role !== role) return <Navigate to={`/${profile.role}`} replace />
+  if (!roles.includes(profile.role)) return redirect ? <Navigate to={homeOf(profile.role)} replace /> : denied
   return children
 }

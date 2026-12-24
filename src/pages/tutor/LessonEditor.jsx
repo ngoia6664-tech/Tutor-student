@@ -1,6 +1,6 @@
 // @ts-nocheck — nợ kiểu: xóa dòng này rồi chạy npm run typecheck để sửa
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
 import { errMsg } from '../../lib/errors.js'
@@ -11,32 +11,41 @@ import ErrorBox from '../../components/ErrorBox.jsx'
 import MarkdownField from '../../components/MarkdownField.jsx'
 import { LessonBody, PAGE_BREAK } from '../../components/LessonView.jsx'
 import ChapterSelect from '../../components/ChapterSelect.jsx'
-import { fetchChapters } from '../../lib/chapters.js'
+import { canEditOwned, fetchChapters } from '../../lib/chapters.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
+import { SharedNotice } from '../../components/Badges.jsx'
+import { OldVersionNotice, VersionBanner, fetchVersionInfo } from '../../components/VersionBanner.jsx'
 import { packImages, unpackImages } from '../../lib/svg.js'
 import StudentPicker from '../../components/StudentPicker.jsx'
 import Icon from '../../components/Icon.jsx'
 import { confirmNoStudents } from '../../lib/dialog.js'
 import ListLink from '../../components/ListLink.jsx'
+import { libraryEditorSaved, libraryEditorUrl } from '../../lib/libraryEditorFrame'
 
 const MAX_FILE_MB = 50
 
-// Soạn / sửa bài giảng. Dùng cho /tutor/lessons/new, /tutor/lessons/:id/edit và bản nháp từ "Dán JSON".
+// Soạn / sửa bài giảng. Dùng cho /teacher/lessons/new, /teacher/lessons/:id/edit và bản nháp từ "Dán JSON".
 export default function LessonEditor() {
   const { id } = useParams()
+  const { profile } = useAuth()
   const location = useLocation()
+  const embedded = useOutletContext() === true
+  const options = new URLSearchParams(embedded ? location.search : '')
   const draft = location.state?.draft
-  const presetChapter = location.state?.chapterId || draft?.chapter_id || ''
+  const presetChapter = location.state?.chapterId || draft?.chapter_id || options.get('chapter') || ''
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [chapters, lesson] = await Promise.all([
+    const [all, lesson, version] = await Promise.all([
       fetchChapters(),
-      id ? supabase.from('lessons').select('*, lesson_recipients(student_id, from_course)').eq('id', id).maybeSingle().then(unwrap) : null,
+      id ? supabase.from('lessons').select('*, lesson_recipients(student_id, from_course, assigned_by)').eq('id', id).maybeSingle().then(unwrap) : null,
+      fetchVersionInfo('lesson', id),
     ])
+    const chapters = all.filter((c) => canEditOwned(c, profile)) // chỉ xếp bài vào chủ đề trong kho mình
     if (!id) {
       return {
         chapters,
         id: null,
-        chapter_id: presetChapter,
+        chapter_id: !embedded || chapters.some((c) => c.id === presetChapter) ? presetChapter : '',
         title: draft?.title || '',
         content_md: draft?.content_md || '',
         video_url: draft?.video_url || '',
@@ -45,15 +54,19 @@ export default function LessonEditor() {
       }
     }
     if (!lesson) throw new Error('Không tìm thấy bài giảng (có thể đã bị xóa).')
+    if (canEditOwned(lesson, profile) && version?.superseded) return { oldVersion: version }
     return {
       chapters,
+      version,
+      locked: !canEditOwned(lesson, profile),
       id: lesson.id,
       chapter_id: lesson.chapter_id || '',
       title: lesson.title,
       content_md: lesson.content_md || '',
       video_url: lesson.video_url || '',
       file_path: lesson.file_path,
-      student_ids: lesson.lesson_recipients.filter((r) => !r.from_course).map((r) => r.student_id), // học sinh nhận qua khóa do khóa quản
+      // học sinh nhận qua khóa do khóa quản; chỉ hiện học sinh chính mình giao
+      student_ids: lesson.lesson_recipients.filter((r) => !r.from_course && r.assigned_by?.includes(profile.id)).map((r) => r.student_id),
     }
   }, [id])
 
@@ -62,22 +75,28 @@ export default function LessonEditor() {
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <ListLink to="/tutor/library">← Thư viện</ListLink>
+        {!embedded && <ListLink to="/teacher/library">← Thư viện</ListLink>}
       </div>
     )
-  return <LessonForm key={id || 'new'} initial={data} fromImport={!!draft && !id} />
+  if (data.locked) return <SharedNotice what="Bài giảng" viewTo={embedded ? undefined : `/teacher/lessons/${id}`} backTo={embedded ? undefined : '/teacher/library'} backLabel="← Thư viện" />
+  if (data.oldVersion)
+    return <OldVersionNotice info={data.oldVersion} editTo={embedded ? libraryEditorUrl('lesson', { id: data.oldVersion.current_id }) : `/teacher/lessons/${data.oldVersion.current_id}/edit`} backTo={embedded ? undefined : '/teacher/library'} />
+  return <LessonForm key={id || 'new'} initial={data} fromImport={!!draft && !id} embedded={embedded} />
 }
 
-function LessonForm({ initial, fromImport }) {
+function LessonForm({ initial, fromImport, embedded }) {
   const navigate = useNavigate()
   // Ảnh nhúng (base64 rất dài) được thay bằng mã ngắn (hinh-1)... trong ô soạn; lưu thì đổi lại
   const [packed] = useState(() => packImages(initial.content_md))
-  const [form, setForm] = useState(() => ({ ...initial, content_md: packed.text }))
+  const [originalForm] = useState(() => ({ ...initial, content_md: packed.text }))
+  const [form, setForm] = useState(originalForm)
   const [newFile, setNewFile] = useState(null)
   const [removeOld, setRemoveOld] = useState(false)
   const [saving, setSaving] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState(null)
+  const [changeNote, setChangeNote] = useState('')
+  const publish = !!initial.version?.will_version
   const isEdit = !!initial.id
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -95,10 +114,16 @@ function LessonForm({ initial, fromImport }) {
 
   async function save(e) {
     e.preventDefault()
+    if (embedded && saving) return
     setError(null)
     if (!form.title.trim()) return setError('Hãy nhập tiêu đề bài giảng.')
     if (form.video_url.trim() && !/^https?:\/\//i.test(form.video_url.trim())) return setError('Link video phải bắt đầu bằng http:// hoặc https://')
-    if (!form.student_ids.length && !(await confirmNoStudents('bài giảng'))) return
+    if (publish && !changeNote.trim()) return setError('Hãy ghi chú thay đổi của bản mới.')
+    if (embedded) setSaving(true)
+    if (!publish && !form.student_ids.length && !(await confirmNoStudents('bài giảng'))) {
+      if (embedded) setSaving(false)
+      return
+    }
 
     setSaving(true)
     let uploaded = null
@@ -123,19 +148,22 @@ function LessonForm({ initial, fromImport }) {
             video_url: form.video_url.trim() || null,
             file_path: filePath,
             student_ids: form.student_ids,
+            change_note: publish ? changeNote.trim() : null,
           },
         })
       )
 
       // 3) Dọn file cũ nếu đã thay hoặc gỡ
-      if (oldPath && oldPath !== filePath) {
+      // Phát hành bản mới: bản cũ vẫn dùng file cũ → không xóa
+      if (oldPath && oldPath !== filePath && !publish) {
         try {
           await removeLessonFile(oldPath)
         } catch (err) {
           console.warn('Không xóa được file cũ', err)
         }
       }
-      navigate(`/tutor/lessons/${lessonId}`, { replace: true })
+      if (embedded) libraryEditorSaved(lessonId)
+      else navigate(`/teacher/lessons/${lessonId}`, { replace: true })
     } catch (err) {
       // Lưu thất bại: xóa file vừa tải để không để rác trong Storage
       if (uploaded) removeLessonFile(uploaded).catch(() => {})
@@ -146,24 +174,27 @@ function LessonForm({ initial, fromImport }) {
   }
 
   const currentFile = newFile ? newFile.name : !removeOld && initial.file_path ? displayFileName(initial.file_path) : null
+  const dirty = form !== originalForm || newFile || removeOld || changeNote
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} inert={embedded && saving ? true : undefined}
+      data-library-editor-state={embedded ? (saving ? 'saving' : dirty ? 'dirty' : 'clean') : undefined}>
       <div className="page-head">
         <h1>
           <span className="title-icon"><Icon name="lesson" /></span>{isEdit ? 'Sửa bài giảng' : 'Soạn bài giảng'}
         </h1>
-        <ListLink to="/tutor/library">← Thư viện</ListLink>
+        {!embedded && <ListLink to="/teacher/library">← Thư viện</ListLink>}
       </div>
 
       {fromImport && <div className="alert alert-info">Đã nạp nội dung từ JSON. Kiểm tra lại, chọn học sinh nhận rồi bấm Lưu.</div>}
+      <VersionBanner info={initial.version} kind="lesson" note={changeNote} onNote={setChangeNote} compareInNewTab={embedded} />
 
       <div className="card">
         <label className="field">
           <span>Tiêu đề *</span>
           <input type="text" value={form.title} onChange={(e) => set('title', e.target.value)} required />
         </label>
-        <ChapterSelect chapters={initial.chapters} value={form.chapter_id} onChange={(v) => set('chapter_id', v)} />
+        <ChapterSelect chapters={initial.chapters} value={form.chapter_id} onChange={(v) => set('chapter_id', v)} showLibraryLink={!embedded} />
         <MarkdownField
           label="Nội dung (Markdown + công thức $...$, $$...$$)"
           rows={14}
@@ -227,7 +258,7 @@ function LessonForm({ initial, fromImport }) {
         {progress && <div className="alert alert-info">{progress}</div>}
         <button type="submit" className="btn btn-primary btn-big" disabled={saving}>
           <Icon name="save" />
-          {saving ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Lưu và giao bài giảng'}
+          {saving ? 'Đang lưu...' : publish ? 'Phát hành bản mới' : isEdit ? 'Lưu thay đổi' : 'Lưu và giao bài giảng'}
         </button>
       </div>
     </form>

@@ -1,0 +1,20 @@
+/* ==========================================================================
+   INDEX.CSS — Tổng hợp toàn bộ phân hệ CSS Dashboard Giáo viên (.td-shell)
+   Study with Duy Anh — Teacher Dashboard Scoped Stylesheet
+   ========================================================================== */
+
+@import './tokens.css';
+@import './base.css';
+@import './shell.css';
+@import './ui.css';
+@import './overview.css';
+@import './classes.css';
+@import './library.css';
+@import './exam-builder.css';
+@import './grading.css';
+@import './gradebook.css';
+@import './schedule.css';
+@import './community.css';
+@import './reports.css';
+@import './versions.css';
+@import './responsive.css';

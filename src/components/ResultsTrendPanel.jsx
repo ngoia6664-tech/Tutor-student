@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom'
 import ContextPanel from './ContextPanel.jsx'
 import Icon from './Icon.jsx'
-import { chartStats, pointScore } from '../lib/scoreChart.js'
+import { chartStats } from '../lib/scoreChart.js'
 import { viNum } from '../lib/exam.js'
+import { StudentAssignmentStatus } from './Badges.jsx'
+import { formatTimeVN } from '../lib/examApi.js'
 
 // Cột phải trang Kết quả (học sinh): đường xu hướng điểm 10 bài gần nhất (thang 10) + so với 3 bài trước,
 // và 3 bài nộp gần đây có nút Xem. Biểu đồ lớn có lọc vẫn ở nội dung chính (ScoreChart); đây chỉ là tóm tắt.
@@ -15,7 +17,7 @@ const N = 10
 /**
  * @param {{
  *   points: { id: string, title: string, score: number, to: string }[],
- *   recent: { status: string, score: number | null, machine?: any, assignment: { id: string, title: string } }[],
+ *   recent: { status: string, score: number | null, officialScore: number | null, pendingExamTime?: string, assignment: { id: string, title: string } }[],
  * }} props
  */
 export default function ResultsTrendPanel({ points, recent }) {
@@ -74,14 +76,14 @@ export default function ResultsTrendPanel({ points, recent }) {
           </h3>
           <ul className="ctx-feed">
             {recent.map((r) => {
-              const s = pointScore(r)
+              const s = r.officialScore
               return (
                 <li key={r.assignment.id}>
                   <Link to={`/student/assignments/${r.assignment.id}`} className="ctx-feed-row">
                     <span className="ctx-feed-main">
                       <b>{r.assignment.title}</b>
-                      {s === null ? (
-                        <span className="muted">Chờ gia sư chấm</span>
+                      {r.pendingExamTime ? <span className="badge">Điểm mở lúc {formatTimeVN(r.pendingExamTime)}</span> : s === null ? (
+                        <StudentAssignmentStatus status={r.status} score={r.score} />
                       ) : (
                         <span className="ctx-score">{viNum(Math.round(s * 100) / 100)} điểm</span>
                       )}

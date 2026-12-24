@@ -55,8 +55,41 @@
   .topbar .btn { white-space: nowrap; }
   .topbar-user { gap: 0.3rem; }
   .bell-btn { width: 2.2rem; height: 2.2rem; }
-  .topbar .theme-toggle { width: 34px; height: 34px; min-height: 34px; }
+  .topbar .theme-toggle { width: 36px; height: 36px; min-height: 36px; }
   /* Cụm nút giữ nguyên cỡ, tên app (.brand-text) rút gọn "…" để nhường chỗ */
   .topbar-user { flex-shrink: 0; }
   .topbar-user > .btn { flex-shrink: 0; }
+}
+
+/* Tối ưu vùng chạm cảm ứng trên di động (Chuẩn tiếp cận WCAG Touch Target 38px - 44px) */
+@media (max-width: 768px) {
+  .btn-small {
+    min-height: 38px;
+    padding: 0.35rem 0.85rem;
+  }
+  .chip {
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.35rem 0.85rem;
+  }
+  .student-row-edit {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
+  .assign-search {
+    min-height: 42px;
+  }
+  .custom-select-btn {
+    min-height: 40px;
+  }
+  .topbar .theme-toggle,
+  .topbar .ctx-btn-topbar,
+  .topbar .menu-btn {
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+  }
 }

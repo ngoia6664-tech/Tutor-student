@@ -2,57 +2,74 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
-import { formatDateTime, formatScore, matchTitle } from '../../lib/format.js'
+import { formatDateTime, formatScore, matchTitle, officialScore } from '../../lib/format.js'
 import { fetchStudentChapters } from '../../lib/chapters.js'
-import { loadRetries, retryScore } from '../../lib/retries.js'
+import { loadRetries, MAX_RETRIES, retryScore } from '../../lib/retries.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
-import { StatusBadge, TypeBadge } from '../../components/Badges.jsx'
+import { StudentAssignmentStatus, TeacherBadge, TypeBadge } from '../../components/Badges.jsx'
+import { useTeacherNames } from '../../lib/teacherNames.js'
 import FilterTree, { matchItem, selectionLabel, useTreeSelection } from '../../components/FilterTree.jsx'
 import Icon from '../../components/Icon.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
 import ScoreChart from '../../components/ScoreChart.jsx'
 import { toPoints } from '../../lib/scoreChart.js'
 import ResultsTrendPanel from '../../components/ResultsTrendPanel.jsx'
+import { examAnswersOpen, formatTimeVN, missingExamFallback, myHeldRecipients, myPendingExamResults, pendingExamListRows, withHeldRecipients } from '../../lib/examApi.js'
 
-// Bài đã nộp: điểm và nhận xét (nếu gia sư đã chấm); cây bên trái lọc theo chủ đề.
+const RESULT_FIELDS =
+  'status, submitted_at, score, feedback, assigned_by, assignment:assignments(id, title, type, due_date, is_exam, opens_at, chapter_id, chapter:chapters(title))'
+
+// Bài đã nộp: điểm và nhận xét (nếu giáo viên đã chấm); cây bên trái lọc theo chủ đề.
 // Điểm TB chỉ tính điểm chính thức (lần nộp đầu); điểm các lần tự làm lại hiện nhỏ, nhạt bên dưới.
 export default function StudentResults() {
   const { profile } = useAuth()
   const sel = useTreeSelection()
+  const names = useTeacherNames()
   const [query, setQuery] = useState('')
   const deferredQuery = useDeferredValue(query)
   const [filterScore, setFilterScore] = useState('all') // 'all' | 'high' | 'medium' | 'low' | 'pending'
   const [sortBy, setSortBy] = useState('recent') // 'recent' | 'score_desc' | 'score_asc'
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [rows, chapters, retries] = await Promise.all([
-      supabase
-        .from('assignment_recipients')
-        .select(
-          'status, submitted_at, score, feedback, assignment:assignments(id, title, type, due_date, is_exam, chapter_id, chapter:chapters(title))',
-        )
-        .eq('student_id', profile.id)
-        .in('status', ['done', 'checked'])
-        .order('submitted_at', { ascending: false })
-        .then(unwrap),
+    const fetchRows = (fields) => supabase.from('assignment_recipients').select(fields)
+      .eq('student_id', profile.id).in('status', ['done', 'checked']).order('submitted_at', { ascending: false })
+    const [visible, chapters, retries, pending, held] = await Promise.all([
+      fetchRows(`${RESULT_FIELDS}, retry_retired_through`).then(async (result) =>
+        result.error?.code === '42703' ? unwrap(await fetchRows(RESULT_FIELDS)) : unwrap(result)),
       fetchStudentChapters(profile.grade ?? null),
-      loadRetries({ student_id: profile.id }),
+      loadRetries({ student_id: profile.id }, { distinguishUnavailable: true }),
+      myPendingExamResults().catch(missingExamFallback([])),
+      myHeldRecipients(),
     ])
+    const rows = withHeldRecipients(visible, held)
     const retriesOf = {}
-    for (const r of retries) (retriesOf[r.assignment_id] ??= []).push(r)
-    // Không có điểm máy: xu hướng điểm của học sinh chỉ tính bài gia sư đã lưu chấm
-    return {
-      list: rows
-        .filter((r) => r.assignment)
-        .map((r) => ({
+    for (const r of retries ?? []) (retriesOf[r.assignment_id] ??= []).push(r)
+    // Không có điểm máy: xu hướng điểm của học sinh chỉ tính bài giáo viên đã lưu chấm
+    const list = await Promise.all([...rows, ...pendingExamListRows(rows, pending)]
+      .filter((r) => r.assignment)
+      .map(async (r) => {
+        // Kiểm tra chung luôn có giờ mở đề. Máy chủ xác nhận đã công bố hay chưa.
+        // null = hỏi máy chủ lỗi, chưa biết đã công bố chưa: coi như chưa, giấu điểm và nhận xét, không hỏng cả trang
+        const retriesOpen = !r.pendingExamTime && (!r.assignment.opens_at
+          || await examAnswersOpen(r.assignment.id).catch(missingExamFallback(true)).catch(() => null))
+        if (!retriesOpen) return {
+          ...r, chapter_id: r.assignment.chapter_id, officialScore: null, retries: [], retriesOpen: false,
+          ...(retriesOpen === null && { unknownPublish: true, score: null, feedback: null }),
+        }
+        const attempts = retriesOf[r.assignment.id] ?? []
+        const used = Math.max(r.retry_retired_through ?? 0, attempts.at(-1)?.attempt_no ?? 0)
+        return {
           ...r,
+          officialScore: officialScore(r),
           chapter_id: r.assignment.chapter_id,
-          retries: retriesOf[r.assignment.id] || [],
-        })),
-      chapters,
-    }
+          retries: attempts,
+          retriesOpen,
+          retryLeft: retries === null ? null : Math.max(0, MAX_RETRIES - used),
+        }
+      }))
+    return { list, chapters }
   }, [profile.id, profile.grade])
 
   const chapters = data?.chapters || []
@@ -76,37 +93,32 @@ export default function StudentResults() {
 
     // Lọc theo phổ điểm / trạng thái
     if (filterScore === 'high') {
-      list = list.filter((r) => r.status === 'checked' && r.score !== null && Number(r.score) >= 8)
+      list = list.filter((r) => r.officialScore !== null && r.officialScore >= 8)
     } else if (filterScore === 'medium') {
-      list = list.filter((r) => r.status === 'checked' && r.score !== null && Number(r.score) >= 5 && Number(r.score) < 8)
+      list = list.filter((r) => r.officialScore !== null && r.officialScore >= 5 && r.officialScore < 8)
     } else if (filterScore === 'low') {
-      list = list.filter((r) => r.status === 'checked' && r.score !== null && Number(r.score) < 5)
+      list = list.filter((r) => r.officialScore !== null && r.officialScore < 5)
     } else if (filterScore === 'pending') {
-      list = list.filter((r) => r.status === 'done' || r.score === null)
+      list = list.filter((r) => r.status === 'done')
     }
 
     // Sắp xếp
     return [...list].sort((a, b) => {
-      if (sortBy === 'score_desc') {
-        const scA = a.score !== null ? Number(a.score) : -1
-        const scB = b.score !== null ? Number(b.score) : -1
-        return scB - scA
-      }
-      if (sortBy === 'score_asc') {
-        const scA = a.score !== null ? Number(a.score) : 999
-        const scB = b.score !== null ? Number(b.score) : 999
-        return scA - scB
+      if (sortBy !== 'recent') {
+        if (a.officialScore === null) return b.officialScore === null ? 0 : 1
+        if (b.officialScore === null) return -1
+        return sortBy === 'score_asc' ? a.officialScore - b.officialScore : b.officialScore - a.officialScore
       }
       // mặc định recent
       return (b.submitted_at || '').localeCompare(a.submitted_at || '')
     })
-  }, [baseRows, query, filterScore, sortBy])
+  }, [baseRows, deferredQuery, filterScore, sortBy])
 
   // Điểm trung bình các bài đã chấm trong mục đang xem
-  const scored = rows.filter((r) => r.status === 'checked' && r.score !== null)
-  const avg = scored.length ? scored.reduce((n, r) => n + Number(r.score), 0) / scored.length : null
+  const scored = rows.filter((r) => r.officialScore !== null)
+  const avg = scored.length ? scored.reduce((n, r) => n + r.officialScore, 0) / scored.length : null
 
-  const points = toPoints(rows, { linkOf: (aid) => `/student/assignments/${aid}`, chapterOf: (r) => r.assignment.chapter?.title })
+  const points = toPoints(scored, { linkOf: (aid) => `/student/assignments/${aid}`, chapterOf: (r) => r.assignment.chapter?.title })
   const isFiltering = query.trim().length > 0 || filterScore !== 'all' || sortBy !== 'recent'
 
   return (
@@ -240,12 +252,16 @@ export default function StudentResults() {
               <Link key={r.assignment.id} to={`/student/assignments/${r.assignment.id}`} className="list-item">
                 <div className="row row-between">
                   <div className="list-item-title">{r.assignment.title}</div>
-                  {r.status === 'checked' && <span className="score">{formatScore(r.score)}</span>}
+                  {r.officialScore !== null && <span className="score">{formatScore(r.officialScore)} điểm</span>}
                 </div>
                 <div className="row">
                   {r.assignment.chapter && <span className="badge badge-primary">{r.assignment.chapter.title}</span>}
-                  <TypeBadge type={r.assignment.type} />
-                  <StatusBadge status={r.status} />
+                  <TeacherBadge ids={r.assigned_by} names={names} />
+                  {r.pendingExamTime ? <span className="badge">Điểm mở lúc {formatTimeVN(r.pendingExamTime)}</span>
+                    : r.unknownPublish ? <span className="badge badge-muted">Chưa xem được điểm, hãy tải lại trang</span> : <>
+                    <TypeBadge type={r.assignment.type} />
+                    <StudentAssignmentStatus status={r.status} score={r.score} />
+                  </>}
                   <span className="muted small">Nộp: {formatDateTime(r.submitted_at)}</span>
                 </div>
                 {r.status === 'checked' && r.feedback && (
@@ -256,6 +272,12 @@ export default function StudentResults() {
                 {r.retries.length > 0 && (
                   <p className="retry-line">↻ Làm lại: {r.retries.map((t) => `lần ${t.attempt_no} ${retryScore(t, false)}`).join(' · ')}</p>
                 )}
+                {r.retriesOpen && <p className="retry-line">
+                  <Icon name="refresh" size={14} />{' '}
+                  {r.retryLeft === null ? 'Chưa xem được số lượt luyện lại.'
+                    : r.retryLeft === 0 ? 'Hết lượt luyện lại. Em vẫn có thể xem lại bài hoặc vào Ôn tập.'
+                      : `Còn ${r.retryLeft} lượt luyện lại · Không tốn Xu`}
+                </p>}
               </Link>
             ))}
           </div>

@@ -1,0 +1,187 @@
+/* ==========================================================================
+   REPORTS.CSS — Gói phạm vi dưới .td-shell
+   Study with Duy Anh — Teacher Dashboard CSS Module
+   ========================================================================== */
+
+.td-shell .report-form-grid {
+  display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.td-shell .report-sheet {
+  border: 2px solid #d5e4d6;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--td-cream);
+}
+
+.td-shell .report-banner {
+  display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--td-green);
+    color: #ffffff;
+}
+
+.td-shell .report-banner img {
+  width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #fffdf7;
+}
+
+.td-shell .report-banner h3 {
+  margin: 2px 0; font-size: 20px;
+}
+
+.td-shell .report-kpis {
+  display: flex; gap: 18px;
+}
+
+.td-shell .report-note {
+  margin: 12px 18px 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: #fef6e4;
+    border: 1px solid #efd9aa;
+}
+
+.td-shell .report-note p {
+  margin: 4px 0 0;
+}
+
+.td-shell .reports-header-panel.has-open-reports {
+  background: #fff5f5;
+    border: 1px solid #fecdd3;
+    box-shadow: 0 1px 4px rgba(244, 63, 94, 0.06);
+}
+
+.td-shell .reports-header-panel.has-open-reports .reports-header-icon {
+  background: #ffe4e6;
+    color: #e11d48;
+    border: 1px solid #fecdd3;
+}
+
+.td-shell .reports-header-panel.has-open-reports .reports-header-title {
+  color: var(--td-ink);
+}
+
+.td-shell .reports-header-panel.has-open-reports .reports-header-desc {
+  color: var(--td-muted);
+}
+
+.td-shell .reports-header-panel.has-open-reports .reports-alert-pill {
+  background: #ffe4e6;
+    color: #9f1239;
+    border: 1px solid #fecdd3;
+}
+
+.td-shell .reports-tabs button.is-open-tab.is-active {
+  background: #ffe4e6;
+    color: #9f1239;
+    border-color: #fda4af;
+    font-weight: 700;
+}
+
+.td-shell[data-theme="dark"] .reports-header-panel.has-open-reports {
+  background: #2e1d20 !important;
+    border: 1px solid #5c343b !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+}
+
+.td-shell[data-theme="dark"] .reports-header-panel.has-open-reports .reports-header-icon {
+  background: #462329 !important;
+    color: #fb7185 !important;
+    border: 1px solid #6e3b44 !important;
+}
+
+.td-shell[data-theme="dark"] .reports-header-panel.has-open-reports .reports-header-title {
+  color: #fff1d2 !important;
+}
+
+.td-shell[data-theme="dark"] .reports-header-panel.has-open-reports .reports-header-desc {
+  color: #cfb996 !important;
+}
+
+.td-shell[data-theme="dark"] .reports-header-panel.has-open-reports .reports-alert-pill {
+  background: #462329 !important;
+    color: #fda4af !important;
+    border-color: #6e3b44 !important;
+}
+
+.td-shell[data-theme="dark"] .reports-tabs button.is-open-tab.is-active {
+  background: #462329 !important;
+    color: #fda4af !important;
+    border-color: #6e3b44 !important;
+}
+
+.td-shell[data-theme="dark"] .reports-tabs button.is-done-tab:not(.is-active), .td-shell[data-theme="dark"] .reports-tabs button.is-open-tab:not(.is-active) {
+  background: #251f17 !important;
+    color: #cfb996 !important;
+    border-color: #55432b !important;
+}
+
+.td-shell[data-theme="dark"] .reports-tabs button.is-done-tab.is-active {
+  background: #34432a !important;
+    color: #b7dc83 !important;
+    border-color: #6e8c47 !important;
+}
+
+.td-shell .report-item-card.is-open-report {
+  border: 1px solid #fecdd3;
+    border-left: 4px solid #f43f5e !important;
+    box-shadow: 0 2px 8px rgba(244, 63, 94, 0.05);
+}
+
+.td-shell[data-theme="dark"] .report-item-card.is-open-report {
+  background: #282219 !important;
+    border: 1px solid #55432b !important;
+    border-left: 4px solid #fb7185 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+}
+
+.td-shell .report-card-alert-badge {
+  background: #fff1f2;
+    color: #9f1239;
+    border: 1px solid #fecdd3;
+}
+
+.td-shell[data-theme="dark"] .report-card-alert-badge {
+  background: #462329 !important;
+    color: #fda4af !important;
+    border-color: #6e3b44 !important;
+}
+
+.td-shell .report-zoom-pill {
+  font-size: 10px;
+    padding: 1px 6px;
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fca5a5 !important;
+    font-weight: 700 !important;
+}
+
+.td-shell[data-theme="dark"] .report-zoom-pill {
+  background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fca5a5 !important;
+}
+
+.td-shell .report-sheet {
+  border: 2px solid var(--td-positive-border);
+}
+
+.td-shell .report-banner {
+  color: var(--td-on-green);
+}
+
+.td-shell .report-banner img {
+  background: var(--td-surface);
+}
+
+.td-shell .report-note {
+  background: var(--td-surface-soft);
+    border: 1px solid var(--td-warning-border);
+}

@@ -1,7 +1,7 @@
 import Icon from './Icon.jsx'
 
-// Một thư mục trong chủ đề (gia sư: ChapterDetail, học sinh: StudentLibrary): khối gập / mở được,
-// bên trong bài giảng + bài tập chung một danh sách. actions: nút Đổi tên / Xóa của gia sư (bấm không làm gập khối).
+// Một thư mục trong chủ đề (giáo viên: ChapterDetail, học sinh: StudentLibrary): khối gập / mở được,
+// bên trong bài giảng + bài tập chung một danh sách. actions: nút Đổi tên / Xóa của giáo viên (bấm không làm gập khối).
 
 /** @param {{ name: string, count: number, actions?: import('react').ReactNode, children?: import('react').ReactNode }} props */
 export default function FolderBox({ name, count, actions, children }) {

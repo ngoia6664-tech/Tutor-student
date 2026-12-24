@@ -1,0 +1,40 @@
+.library-editor,
+.library-editor-confirm {
+  box-sizing: border-box;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.library-editor {
+  width: min(72rem, calc(100% - 24px));
+  height: calc(100dvh - 32px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.library-editor[open] { display: flex; flex-direction: column; }
+.library-editor::backdrop,
+.library-editor-confirm::backdrop { background: color-mix(in srgb, var(--ink) 55%, transparent); }
+
+.library-editor-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.library-editor-bar h2, .library-editor-confirm h2 { margin: 0; font-size: 1rem; }
+.library-editor-bar button, .library-editor-confirm button { min-height: 44px; }
+.library-editor-status { margin: 0; padding: 8px 14px; }
+.library-editor iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
+.library-editor-confirm { width: min(26rem, calc(100% - 28px)); padding: 16px; }
+.library-create-options { display: grid; gap: 8px; margin: 12px 0; }
+
+.library-create-import { display: grid; border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 12px; }

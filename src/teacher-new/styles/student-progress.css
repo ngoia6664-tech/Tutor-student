@@ -1,0 +1,112 @@
+.fixed-overview-layout.sp-overview { overflow: auto; }
+.sp-panel { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-radius: 10px; flex: none; min-width: 0; }
+.sp-progress { flex: 1 0 auto; }
+.sp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 0; }
+.sp-head h3 { font-size: 13.5px; font-weight: 700; margin: 0; }
+.sp-summary, .sp-empty { margin: 0; font-size: 13px; }
+.sp-summary { padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-soft); color: var(--ink); }
+.sp-empty { color: var(--muted); }
+
+.sp-chart { flex: 1; display: flex; flex-direction: column; min-height: 150px; padding: 36px 8px 0 28px; container-type: inline-size; }
+.sp-plot { position: relative; flex: 1; min-height: 100px; }
+.sp-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--border); }
+.sp-grid span { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); font-size: 12px; line-height: 1; color: var(--muted); }
+.sp-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sp-svg { animation: spSweep 1.15s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes spSweep {
+  from { clip-path: inset(-20px 100% -20px -20px); }
+  to { clip-path: inset(-20px); }
+}
+
+.sp-guide {
+  position: absolute; bottom: 0; width: 0; pointer-events: none;
+  border-left: 1.5px dashed var(--chart-line);
+  transform: translateX(-50%);
+  animation: spGuideAppear 0.35s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both;
+}
+@keyframes spGuideAppear {
+  from { opacity: 0; }
+  to { opacity: 0.5; }
+}
+
+.sp-plot ol { list-style: none; margin: 0; padding: 0; }
+.sp-dot { position: absolute; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; transform: translate(-50%, -50%); cursor: pointer; }
+.sp-dot::after {
+  content: ''; position: absolute; inset: 7px; border-radius: 50%;
+  border: 2.5px solid var(--chart-line); background: var(--surface);
+  animation: chartDotPop 0.3s cubic-bezier(0.16, 1, 0.3, 1) var(--sp-delay, 0s) both;
+  transition: inset 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.sp-dot.is-active::after {
+  inset: 5px; background: var(--chart-line); border-color: var(--surface);
+  box-shadow: 0 0 0 2px var(--chart-line), 0 0 0 5px rgba(var(--accent-rgb), 0.22);
+}
+@keyframes chartDotPop {
+  0% { opacity: 0; transform: scale(0.2); }
+  70% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 1; transform: scale(1); }
+}
+/* Nhiều bài: chấm nhỏ lại để không dính thành dải */
+.sp-chart.is-dense .sp-dot:not(.is-active)::after { inset: 9px; }
+.sp-dot:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 0; }
+
+.sp-current {
+  position: absolute; z-index: 2; pointer-events: none; width: max-content;
+  transform: translate(var(--sp-x), calc(-100% - 12px));
+}
+.sp-current.is-below { transform: translate(var(--sp-x), 12px); }
+.sp-current.is-hidden { opacity: 0; visibility: hidden; }
+.sp-current-pill {
+  display: inline-block; padding: 4px 10px; border-radius: 6px;
+  background: var(--chart-line); color: var(--surface);
+  font-size: 11.5px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.25);
+  animation: spBadgeAppear 0.35s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both;
+}
+@keyframes spBadgeAppear {
+  from { opacity: 0; transform: translateY(6px) scale(0.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sp-tip {
+  position: absolute; z-index: 3; pointer-events: none; width: max-content; max-width: min(260px, 80%);
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink); font-size: 12px; box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+  transform: translate(var(--sp-x), calc(-100% - 14px));
+}
+.sp-tip.is-below { transform: translate(var(--sp-x), 14px); }
+.sp-tip span { color: var(--muted); }
+.sp-dates { position: relative; height: 24px; flex: none; pointer-events: none; }
+.sp-dates span { position: absolute; top: 8px; transform: translateX(-50%); font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; }
+@container (max-width: 520px) { .sp-dates span:nth-last-child(even) { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-svg,
+  .sp-dot::after,
+  .sp-guide,
+  .sp-current-pill {
+    animation: none !important;
+    animation-delay: 0s !important;
+    clip-path: none !important;
+  }
+  .sp-guide { opacity: 0.5; }
+}
+:root[data-motion="reduced"] .sp-svg,
+:root[data-motion="reduced"] .sp-dot::after,
+:root[data-motion="reduced"] .sp-guide,
+:root[data-motion="reduced"] .sp-current-pill {
+  animation: none !important;
+  animation-delay: 0s !important;
+  clip-path: none !important;
+}
+:root[data-motion="reduced"] .sp-guide { opacity: 0.5; }
+
+.sp-note { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); color: var(--ink); font-size: 13px; }
+.sp-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: auto; }
+.sp-note-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sp-note-foot span { min-width: 0; overflow-wrap: anywhere; }
+.sp-note-foot button { margin-left: auto; }
+
+/* Chừa chỗ cho nút Lumi nổi ở góc (chỉ chế độ mẫu) */
+:root:has(.lumi-launcher) .sp-note-foot { padding-right: 52px; }
+@media (max-height: 720px) { .sp-chart { min-height: 122px; } .sp-plot { min-height: 82px; } }

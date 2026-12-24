@@ -7,15 +7,19 @@ import { fetchStudentChapters } from '../../lib/chapters.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useNotifications } from '../../contexts/NotificationsContext.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
-import { DueBadge, TypeBadge } from '../../components/Badges.jsx'
+import { DueBadge, TeacherBadge, TypeBadge } from '../../components/Badges.jsx'
 import FilterTree, { matchItem, selectionLabel, useTreeSelection } from '../../components/FilterTree.jsx'
 import StudyNow from '../../components/StudyNow.jsx'
 import StudyNowButton from '../../components/StudyNowButton.jsx'
 import ContextPanel from '../../components/ContextPanel.jsx'
 import { draftCount, draftKey, fetchServerDraftCounts, readDraft } from '../../lib/drafts.js'
 import { findStudyChapter, useStudyChapterId } from '../../lib/studyNow.js'
+import JoinCodePanel from '../../components/groups/JoinCodePanel.jsx'
 import Icon from '../../components/Icon.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
+import { useTeacherNames } from '../../lib/teacherNames.js'
+import { useRemembered } from '../../lib/navMemory.js'
+import { studentExamListLabels } from '../../lib/examApi.js'
 
 // Bài chưa nộp, sắp theo hạn gần nhất; cây bên trái lọc theo chủ đề của lớp mình
 export default function StudentHome() {
@@ -28,12 +32,15 @@ export default function StudentHome() {
   const deferredQuery = useDeferredValue(query)
   const [quickFilter, setQuickFilter] = useState('all') // 'all' | 'soon' | 'draft' | 'overdue' | 'exam'
   const [sortBy, setSortBy] = useState('due') // 'due' | 'assigned' | 'title'
+  // Nhớ qua Back / mở lại tab (navMemory)
+  const [teacher, setTeacher] = useRemembered('student-home-teacher', 'all', (v) => typeof v === 'string') // 'all' | id giáo viên (chỉ hiện khi học nhiều giáo viên)
+  const names = useTeacherNames()
 
   const { data, loading, error, reload } = useAsync(async () => {
     const [rows, chapters, serverDrafts] = await Promise.all([
       supabase
         .from('assignment_recipients')
-        .select('status, assigned_at, assignment:assignments(id, title, type, due_date, is_exam, chapter_id, chapter:chapters(title))')
+        .select('status, assigned_at, assigned_by, assignment:assignments(id, title, type, due_date, is_exam, opens_at, chapter_id, chapter:chapters(title))')
         .eq('student_id', profile.id)
         .eq('status', 'todo')
         .eq('quiet', false) // bài tự học trong khóa nằm ở Thư viện, không phải bài cần làm
@@ -45,7 +52,10 @@ export default function StudentHome() {
       .filter((r) => r.assignment)
       .map((r) => ({ ...r, chapter_id: r.assignment.chapter_id }))
       .sort((a, b) => compareDue(a.assignment.due_date, b.assignment.due_date))
-    return { list, chapters, serverDrafts }
+    const examLabels = await studentExamListLabels(list)
+    // Đề Kiểm tra chung đã đóng không làm được nữa: để riêng, mọi chỗ dùng `list` tự bỏ qua
+    const isClosed = (r) => examLabels.get(r.assignment.id) === 'Đã đóng'
+    return { list: list.filter((r) => !isClosed(r)), closed: list.filter(isClosed), chapters, serverDrafts, examLabels }
   }, [profile.id, profile.grade])
 
   const chapters = data?.chapters || []
@@ -72,20 +82,19 @@ export default function StudentHome() {
     .map((r) => ({ a: r.assignment, n: inProgressMap.get(r.assignment.id) }))
     .slice(0, 4)
 
+  // Cây lọc + giáo viên + ô tìm kiếm (dùng deferredQuery): chung cho danh sách chính và nhóm "Đã đóng"
+  function matches(r) {
+    if (!matchItem(r, chapterById, sel)) return false
+    if (teacher !== 'all' && !r.assigned_by?.includes(teacher)) return false
+    const q = deferredQuery.trim()
+    return !q || matchTitle(r.assignment.title, q) || Boolean(r.assignment.chapter && matchTitle(r.assignment.chapter.title, q))
+  }
+  const closedRows = (data?.closed || []).filter(matches)
+
   // Lọc theo cây + ô tìm kiếm + chip lọc nhanh + sắp xếp
   const filteredRows = useMemo(() => {
     if (!data?.list) return []
-    let list = data.list.filter((r) => matchItem(r, chapterById, sel))
-
-    // Tìm kiếm (dùng deferredQuery)
-    const q = deferredQuery.trim()
-    if (q) {
-      list = list.filter(
-        (r) =>
-          matchTitle(r.assignment.title, q) ||
-          (r.assignment.chapter && matchTitle(r.assignment.chapter.title, q))
-      )
-    }
+    let list = data.list.filter(matches)
 
     // Chip lọc nhanh
     if (quickFilter === 'soon') {
@@ -115,10 +124,10 @@ export default function StudentHome() {
       // mặc định due
       return compareDue(a.assignment.due_date, b.assignment.due_date)
     })
-  }, [data?.list, chapterById, sel, query, quickFilter, sortBy, inProgressMap])
+  }, [data?.list, chapterById, sel, query, quickFilter, sortBy, inProgressMap, teacher])
 
   const where = selectionLabel(sel, chapterById, 'Bài khác')
-  const activeFilters = query.trim().length > 0 || quickFilter !== 'all' || sortBy !== 'due'
+  const activeFilters = query.trim().length > 0 || quickFilter !== 'all' || sortBy !== 'due' || teacher !== 'all'
 
   // Đếm nhanh cho các chip
   const counts = useMemo(() => {
@@ -138,7 +147,30 @@ export default function StudentHome() {
     setQuery('')
     setQuickFilter('all')
     setSortBy('due')
+    setTeacher('all')
   }
+
+  const renderRow = ({ assignment: a, assigned_at, assigned_by }) => (
+    <Link key={a.id} to={`/student/assignments/${a.id}`} className="list-item">
+      <div className="list-item-title">
+        {a.title} {isNew(assigned_at) && <span className="badge badge-new">Mới</span>}
+        {inProgressMap.has(a.id) && (
+          <span className="badge badge-warn" style={{ marginLeft: '0.4rem', fontSize: '0.75rem' }}>
+            Đang làm dở ({inProgressMap.get(a.id)} câu)
+          </span>
+        )}
+      </div>
+      <div className="row">
+        {a.chapter && <span className="badge badge-primary">{a.chapter.title}</span>}
+        <TeacherBadge ids={assigned_by} names={names} />
+        <TypeBadge type={a.type} />
+        {data?.examLabels?.get(a.id) ? <span className="badge">{data.examLabels.get(a.id)}</span> : <>
+          <DueBadge date={a.due_date} />
+          {a.due_date && <span className="muted small">Hạn: {formatDate(a.due_date)}</span>}
+        </>}
+      </div>
+    </Link>
+  )
 
   return (
     <div className="library">
@@ -150,7 +182,7 @@ export default function StudentHome() {
                 <Link to={`/student/assignments/${a.id}`} className="ctx-feed-row">
                   <span className="ctx-feed-main">
                     <b>{a.title}</b>
-                    <span className="muted">Đã trả lời {n} câu, lưu trên máy này</span>
+                    <span className="muted">Đã trả lời {n} câu</span>
                   </span>
                   <span className="ctx-go">Làm tiếp</span>
                 </Link>
@@ -180,6 +212,7 @@ export default function StudentHome() {
           )}
         </ContextPanel>
       )}
+      <JoinCodePanel />
       <FilterTree
         title="Bài cần làm"
         icon="todo"
@@ -198,7 +231,12 @@ export default function StudentHome() {
             <h1>Chào {profile.full_name || 'bạn'} 👋</h1>
             <p className="muted small page-sub">{where ? `Bài cần làm · ${where}` : 'Bài cần làm được giao'}</p>
           </div>
-          {chapterById.has(sel.ch) && <StudyNowButton chapterId={sel.ch} />}
+          <div className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+            {chapterById.has(sel.ch) && <StudyNowButton chapterId={sel.ch} />}
+            <Link to="/join" className="btn btn-ghost btn-small" title="Nhập mã do thầy cô cấp để vào nhóm mới">
+              <Icon name="users" size={14} /> Vào nhóm
+            </Link>
+          </div>
         </div>
 
         {!where && !loading && <StudyNow chapter={now} />}
@@ -239,6 +277,18 @@ export default function StudentHome() {
               icon="clock"
               ariaLabel="Sắp xếp danh sách"
             />
+            {names.size > 1 && (
+              <CustomSelect
+                value={teacher}
+                onChange={setTeacher}
+                options={[
+                  { value: 'all', label: 'Mọi giáo viên', icon: 'users' },
+                  ...[...names].map(([id, name]) => ({ value: id, label: `GV ${name}`, icon: /** @type {const} */ ('users') })),
+                ]}
+                icon="users"
+                ariaLabel="Lọc theo giáo viên giao bài"
+              />
+            )}
           </div>
 
           {/* Chips lọc nhanh */}
@@ -268,6 +318,7 @@ export default function StudentHome() {
               <span>
                 Tìm thấy <strong>{filteredRows.length}</strong> bài phù hợp
                 {query && <> khớp &ldquo;{query}&rdquo;</>}
+                {query.trim() && closedRows.length > 0 && <>, thêm <strong>{closedRows.length}</strong> bài đã đóng ở cuối trang</>}
               </span>
               <button type="button" className="btn btn-ghost btn-small" onClick={resetQuick} style={{ padding: '0.1rem 0.35rem' }}>
                 <Icon name="close" size={13} /> Xóa tìm kiếm
@@ -285,36 +336,38 @@ export default function StudentHome() {
         <ErrorBox message={error} onRetry={reload} />
 
         {!loading && !error && filteredRows.length === 0 && (
-          <div className={where ? 'empty' : 'empty empty-done'}>
-            {activeFilters
-              ? 'Không có bài nào khớp với từ khóa hoặc bộ lọc này.'
-              : where
-                ? 'Mục này không còn bài cần làm.'
-                : 'Bạn đã làm hết bài được giao. Tuyệt vời! 🎉'}
+          <div className={where || data?.closed.length ? 'empty' : 'empty empty-done'}>
+            {activeFilters ? (
+              query.trim() && closedRows.length ? (
+                'Không có bài cần làm nào khớp. Bài tìm được nằm trong mục "Đã đóng" bên dưới.'
+              ) : (
+                'Không có bài nào khớp với từ khóa hoặc bộ lọc này.'
+              )
+            ) : where ? (
+              'Mục này không còn bài cần làm.'
+            ) : (
+              <div>
+                <p>{data?.closed.length ? 'Hiện không có bài nào cần làm.' : 'Bạn đã làm hết bài được giao. Tuyệt vời! 🎉'}</p>
+                <p className="muted small" style={{ marginTop: '0.4rem' }}>
+                  Có mã nhóm mới từ thầy cô? <Link to="/join" style={{ textDecoration: 'underline' }}>Nhập mã vào nhóm tại đây →</Link>
+                </p>
+              </div>
+            )}
           </div>
         )}
 
         {!loading && !error && filteredRows.length > 0 && (
           <div className="list">
-            {filteredRows.map(({ assignment: a, assigned_at }) => (
-              <Link key={a.id} to={`/student/assignments/${a.id}`} className="list-item">
-                <div className="list-item-title">
-                  {a.title} {isNew(assigned_at) && <span className="badge badge-new">Mới</span>}
-                  {inProgressMap.has(a.id) && (
-                    <span className="badge badge-warn" style={{ marginLeft: '0.4rem', fontSize: '0.75rem' }}>
-                      Đang làm dở ({inProgressMap.get(a.id)} câu)
-                    </span>
-                  )}
-                </div>
-                <div className="row">
-                  {a.chapter && <span className="badge badge-primary">{a.chapter.title}</span>}
-                  <TypeBadge type={a.type} />
-                  <DueBadge date={a.due_date} />
-                  {a.due_date && <span className="muted small">Hạn: {formatDate(a.due_date)}</span>}
-                </div>
-              </Link>
-            ))}
+            {filteredRows.map(renderRow)}
           </div>
+        )}
+
+        {!loading && !error && closedRows.length > 0 && (
+          // Đang tìm thì mở sẵn để thấy bài khớp
+          <details open={!!query.trim()} style={{ marginTop: '1rem' }}>
+            <summary className="muted" style={{ padding: '0.5rem 0' }}>Đã đóng ({closedRows.length})</summary>
+            <div className="list">{closedRows.map(renderRow)}</div>
+          </details>
         )}
       </section>
     </div>

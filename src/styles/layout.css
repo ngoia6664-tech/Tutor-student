@@ -385,3 +385,30 @@ body:not(:has(.mascot)):not(:has(.mascot-restore)) .scroll-jump {
     height: 40px;
   }
 }
+/* Điện thoại (cùng điều kiện với gấu nhỏ ở mascot.css): mũi tên sát mép phải, mờ khi không bấm, không che chữ */
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .scroll-jump {
+    right: 0.25rem;
+    bottom: calc(0.5rem + 56px + 0.4rem); /* gấu 56px */
+  }
+  .scroll-jump button {
+    width: 40px;
+    height: 40px;
+    opacity: 0.4;
+  }
+  .scroll-jump button:active {
+    opacity: 1;
+  }
+  /* Đồng hồ làm bài ở góc dưới phải (exam.css): mũi tên đứng trên nó */
+  :root body:has(.exam-timer-float) .scroll-jump {
+    bottom: 4.5rem;
+  }
+  /* Gấu đang nói: nhường chỗ cho bong bóng, khỏi đè nhau */
+  body:has(.mascot-speech, .mascot-board) .scroll-jump {
+    visibility: hidden;
+  }
+  /* Cuối trang đủ trống cho nút Nộp bài, kể cả khi tắt gấu */
+  body .page {
+    padding-bottom: 7.5rem;
+  }
+}

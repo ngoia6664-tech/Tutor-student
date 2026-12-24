@@ -7,15 +7,20 @@ import ErrorBox from '../../components/ErrorBox.jsx'
 import LessonView from '../../components/LessonView.jsx'
 import Icon from '../../components/Icon.jsx'
 import ListLink from '../../components/ListLink.jsx'
+import { SharedBadge } from '../../components/Badges.jsx'
+import { OldVersionStrip } from '../../components/VersionBanner.jsx'
+import { canEditOwned } from '../../lib/chapters.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 
 export default function TutorLessonView() {
   const { id } = useParams()
+  const { profile } = useAuth()
 
   const { data, loading, error, reload } = useAsync(async () => {
     const [lesson, assignments] = await Promise.all([
       supabase
         .from('lessons')
-        .select('*, lesson_recipients(student:profiles(id, full_name, group_name, grade))')
+        .select('*, lesson_recipients(student:profiles(id, full_name, grade))')
         .eq('id', id)
         .maybeSingle()
         .then(unwrap),
@@ -30,7 +35,7 @@ export default function TutorLessonView() {
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <ListLink to="/tutor/library">← Thư viện</ListLink>
+        <ListLink to="/teacher/library">← Thư viện</ListLink>
       </div>
     )
 
@@ -38,14 +43,19 @@ export default function TutorLessonView() {
   return (
     <div>
       <div className="row row-between" style={{ marginBottom: '0.5rem' }}>
-        <ListLink to="/tutor/library" className="small">
+        <ListLink to="/teacher/library" className="small">
           ← Thư viện
         </ListLink>
-        <Link className="btn btn-small" to={`/tutor/lessons/${id}/edit`}>
-          <Icon name="edit" />
-          Sửa
-        </Link>
+        {canEditOwned(lesson, profile) ? (
+          <Link className="btn btn-small" to={`/teacher/lessons/${id}/edit`}>
+            <Icon name="edit" />
+            Sửa
+          </Link>
+        ) : (
+          <SharedBadge />
+        )}
       </div>
+      <OldVersionStrip item={lesson} kind="lesson" />
       <LessonView lesson={lesson} />
 
       <div className="card">
@@ -67,7 +77,7 @@ export default function TutorLessonView() {
           <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
             {assignments.map((a) => (
               <li key={a.id}>
-                <Link to={`/tutor/assignments/${a.id}`}>{a.title}</Link>
+                <Link to={`/teacher/assignments/${a.id}`}>{a.title}</Link>
               </li>
             ))}
           </ul>

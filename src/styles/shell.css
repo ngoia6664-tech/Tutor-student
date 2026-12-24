@@ -1,11 +1,11 @@
 /* ===== Khung điều hướng (components/Layout.jsx) =====
-   Gia sư: màn ≥ 1024px thanh bên ghim bên trái (☰ thu gọn thành dải icon, nhớ trên máy); màn hẹp hơn: ngăn kéo trượt từ trái.
+   Giáo viên: màn ≥ 1024px thanh bên ghim bên trái (☰ thu gọn thành dải icon, nhớ trên máy); màn hẹp hơn: ngăn kéo trượt từ trái.
    Học sinh: điện thoại (≤ 640px) thanh tab dưới + ngăn kéo chứa các nút phụ (kính thiên văn, sáng/tối, cài đặt, đăng xuất);
    máy rộng giữ menu ngang trên thanh trên cùng.
    Các nút nổi (gấu, cụm cửa hàng, góp ý, mũi tên cuộn, thông báo) né thanh tab / thanh bên bằng thuộc tính `translate`
    (không đụng `bottom` / `transform` riêng của từng khối). */
 :root {
-  --side-w: 0px; /* bề rộng thanh bên đang chiếm chỗ (chỉ gia sư, màn rộng) */
+  --side-w: 0px; /* bề rộng thanh bên đang chiếm chỗ (chỉ giáo viên, màn rộng) */
   --tabbar-h: 0px; /* chiều cao thanh tab dưới (chỉ học sinh, điện thoại) */
 }
 
@@ -92,7 +92,7 @@ body:has(.side.is-open) {
   background: var(--primary-soft);
   color: var(--text);
 }
-/* ☰ thu gọn / mở rộng thanh bên: chỉ khi thanh bên ghim (màn rộng, gia sư) */
+/* ☰ thu gọn / mở rộng thanh bên: chỉ khi thanh bên ghim (màn rộng, giáo viên) */
 .side-toggle {
   display: none;
   place-items: center;
@@ -268,7 +268,7 @@ a.side-btn.is-current {
   transition: opacity 0.2s var(--ease);
 }
 
-/* ---- Gia sư, màn rộng: thanh bên ghim, nội dung chừa chỗ ---- */
+/* ---- Giáo viên, màn rộng: thanh bên ghim, nội dung chừa chỗ ---- */
 @media (min-width: 1024px) {
   :root[data-side='open'] {
     --side-w: 248px;
@@ -346,13 +346,12 @@ a.side-btn.is-current {
     margin: 0;
   }
   /* Cụm cửa hàng góc trái dưới + thanh chọn nhiều ở giữa đáy: dời theo thanh bên */
-  .assign-bar,
-  .import-dock {
+  .assign-bar {
     translate: calc(var(--side-w) / 2) 0;
   }
 }
 
-/* ---- Khung cố định (gia sư, màn ≥ 1024px; Layout gắn <html data-shell>, lib/scroller.js lo phần cuộn) ----
+/* ---- Khung cố định (giáo viên, màn ≥ 1024px; Layout gắn <html data-shell>, lib/scroller.js lo phần cuộn) ----
    Cả trang không cuộn: thanh bên đứng yên, nội dung (.page-body) và cột phải (.ctx-panel) mỗi bên tự cuộn bên trong. */
 @media (min-width: 1024px) {
   :root[data-shell],
@@ -416,7 +415,7 @@ a.side-btn.is-current {
     animation: none;
   }
 }
-/* Thư viện (gia sư): mỗi cột cao bằng khung nhìn và tự cuộn, đáy các cột thẳng hàng thay vì dài ngắn lệch nhau */
+/* Thư viện (giáo viên): mỗi cột cao bằng khung nhìn và tự cuộn, đáy các cột thẳng hàng thay vì dài ngắn lệch nhau */
 @media (min-width: 1024px) {
   :root[data-shell] .page-body:has(.library) {
     display: flex;
@@ -589,7 +588,7 @@ body:has(.ctx-card) .ctx-panel {
 .ctx-top {
   order: -1;
 }
-/* Dải "Việc cần xử lý" của gia sư (TutorTodoPanel): một dòng, viên thuốc, bấm từng số */
+/* Dải "Việc cần xử lý" của giáo viên (TutorTodoPanel): một dòng, viên thuốc, bấm từng số */
 .ctx-card.ctx-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1381,7 +1380,7 @@ body:has(.ctx-card .qgrid) .answer-progress {
   }
 }
 
-/* Chấm bài (gia sư): màn ≥ 1360px kết quả nằm ở cột phải (ResultProgress `panel`) nên ẩn thanh dính trên */
+/* Chấm bài (giáo viên): màn ≥ 1360px kết quả nằm ở cột phải (ResultProgress `panel`) nên ẩn thanh dính trên */
 @media (min-width: 1360px) {
   body:has(.ctx-card .rp-panel) .answer-progress {
     display: none !important;

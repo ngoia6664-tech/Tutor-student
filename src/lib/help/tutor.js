@@ -7,11 +7,15 @@ export const TUTOR_HELP = [
     items: [
       {
         q: 'Mới dùng app thì bắt đầu từ đâu?',
-        a: 'Làm lần lượt 4 bước (trang **Học sinh** có danh sách **Bắt đầu** tự tick từng bước): (1) tạo tài khoản cho học sinh trong Supabase (Authentication › Users › Add user, tick **Auto Confirm User**), vì app không có đăng ký, học sinh phải có tài khoản mới đăng nhập được; (2) vào **Thư viện** thêm chủ đề; (3) soạn bài tập hoặc bài giảng; (4) giao bài bằng nút **Giao** ở bài, hoặc **Giao khóa** ở trang khóa.',
+        a: 'Làm lần lượt 4 bước (trang **Học sinh** có danh sách **Bắt đầu** tự tick từng bước): (1) ở trang **Học sinh** tạo nhóm, bấm **Mời vào nhóm** rồi gửi mã / QR cho học sinh (app không có đăng ký: học sinh cần tài khoản do quản trị viên tạo trước); (2) vào **Thư viện** thêm chủ đề; (3) soạn bài tập hoặc bài giảng; (4) giao bài bằng nút **Giao** ở bài, hoặc **Giao khóa** ở trang khóa.',
       },
       {
         q: 'Tôi có thể giao một bài cho nhiều học sinh không?',
         a: 'Có. Chọn bài, bấm **Giao**, rồi chọn các học sinh nhận bài. Nhóm học sinh chỉ là nút chọn nhanh.',
+      },
+      {
+        q: 'Học sinh học cả tôi lẫn giáo viên khác, cùng được giao một bài thì sao?',
+        a: 'Học sinh vẫn chỉ có một bài và nộp một lần; cả hai giáo viên cùng thấy bài nộp. Trong bảng **Giao** chỉ tick sẵn học sinh do chính bạn giao. Bỏ chọn chỉ bỏ phần bạn giao: bài còn nếu giáo viên kia cũng giao, và bài học sinh đã làm luôn được giữ cùng điểm. Khi bạn bỏ học sinh khỏi lớp, bài bạn giao mà em chưa làm sẽ mất.',
       },
       {
         q: 'Làm sao chuyển chủ đề hoặc giao nhiều bài cùng lúc?',
@@ -20,6 +24,14 @@ export const TUTOR_HELP = [
       {
         q: 'Khóa học là gì, giao cả khóa thế nào?',
         a: 'Khóa nằm giữa Môn và Chương (vd. Lớp 12 › Vật lý › Khóa cơ bản). Ở trang một môn trong **Thư viện**, bấm **Thêm khóa**; chủ đề xếp vào khóa bằng ô **Khóa** khi thêm / sửa chủ đề. Vào trang khóa, bấm **Giao khóa** và chọn học sinh: các bạn tự thấy mọi bài đang mở trong khóa, kể cả bài thêm sau, làm tự do không hạn nộp. Bài tự học được máy chấm luôn, không vào hàng chấm của bạn.',
+      },
+      {
+        q: 'Làm sao dựng khóa riêng của tôi từ chủ đề Kho chung, và ghi "Buổi 3 · 12/11"?',
+        a: 'Tạo khóa của bạn bằng **Thêm khóa**, mở trang khóa đó rồi dùng ô **Thêm chủ đề vào khóa** để chọn chủ đề của Kho chung hoặc của bạn. Khóa chỉ trỏ tới chủ đề, không chép: bài trong chủ đề đổi thì khóa đổi theo. Trong danh sách bên dưới, bấm mũi tên lên / xuống để xếp thứ tự, gõ **Nhãn buổi** (học sinh có khóa thấy nhãn này trên chủ đề), bấm **Gỡ** để bỏ chủ đề khỏi khóa (chủ đề không bị xóa; học sinh chỉ mất bài chưa làm). Bài Kho chung chưa muốn cho xem: mở chủ đề, bấm **Ẩn với học sinh**; bài chỉ ẩn trong khóa của bạn.',
+      },
+      {
+        q: 'Bài Kho chung có "bản mới" thì làm gì?',
+        a: 'Khi quản trị viên sửa một bài Kho chung đang được giao, app phát hành **bản mới**; học sinh của bạn vẫn ở bản cũ cho tới khi bạn chọn. Cột phải hiện số **bản mới**: bấm vào để xem danh sách, mở một bài để so sánh hai bản cạnh nhau (câu khác nhau có nhãn **Đã sửa**) rồi chọn **Cập nhật** (em chưa làm chuyển sang bản mới; em đang làm dở hoặc đã nộp giữ bản cũ và vẫn chấm theo đáp án bản cũ) hoặc **Giữ bản cũ**. Học sinh học chung với giáo viên khác: ai chọn trước thì theo người đó. Học sinh mới giao sau luôn nhận bản mới nhất.',
       },
       {
         q: 'Bài trong khóa chưa dạy tới thì làm sao để học sinh chưa thấy?',
@@ -56,8 +68,12 @@ export const TUTOR_HELP = [
         a: 'Không. Các lần làm lại hiện dưới bài tập, ghi "Tự làm lại: lần 1 …", nhưng không thay đổi điểm chính thức.',
       },
       {
+        q: 'Vì sao không xóa được bài, hoặc không bỏ được một câu?',
+        a: 'Bài đã có học sinh làm (đã nộp, đang làm dở, có điểm hoặc lời phê) thì không xóa hẳn được, để không mất bài làm và điểm của các em. Khi có em bắt đầu làm thì đề cũng khóa: không thêm, bỏ, đổi thứ tự, không sửa câu hỏi, đáp án hay mức điểm. Bạn vẫn đổi được tiêu đề, chủ đề, hạn nộp và học sinh nhận bài; câu bị báo lỗi thì sửa ở trang Báo lỗi đề của giao diện mới. Muốn đổi đề nhiều thì tạo bài mới rồi giao bài mới. Bài chưa ai làm thì sửa, xóa như bình thường.',
+      },
+      {
         q: 'Điểm máy chấm đề thi được tính thế nào?',
-        a: 'Đề đúng chuẩn 18 – 4 – 6 thì điểm máy chấm theo thang THPT. Câu tự luận và điền khuyết do gia sư tự chấm, không tính vào điểm máy. Đề không đúng chuẩn vẫn lưu được, điểm máy sẽ quy về thang 10.',
+        a: 'Đề đúng chuẩn 18 – 4 – 6 thì điểm máy chấm theo thang THPT. Câu tự luận và điền khuyết do giáo viên tự chấm, không tính vào điểm máy. Đề không đúng chuẩn vẫn lưu được, điểm máy sẽ quy về thang 10.',
       },
     ],
   },
@@ -78,8 +94,8 @@ export const TUTOR_HELP = [
         a: 'Bảng bên là cột thông tin phụ: trên máy tính màn vừa, bấm lẫy **Bảng bên** ở mép phải màn hình; trên điện thoại, bấm nút ô lưới ở góc trên bên phải. Cột này hiện việc cần xử lý (bài chờ chấm, báo lỗi) và bài vừa giao. Trên màn hình rộng, cột này luôn hiện sẵn bên phải.',
       },
       {
-        q: 'Cửa hàng gấu trong mục gia sư để làm gì?',
-        a: 'Gia sư xem và thử mọi trang phục. Gia sư không có Xu hay Sao, và không ảnh hưởng đến học sinh.',
+        q: 'Cửa hàng gấu trong mục giáo viên để làm gì?',
+        a: 'Giáo viên xem và thử mọi trang phục. Giáo viên không có Xu hay Sao, và không ảnh hưởng đến học sinh.',
       },
     ],
   },

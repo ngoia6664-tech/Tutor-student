@@ -49,6 +49,10 @@ export const STUDENT_HELP = [
         q: 'Bài cần làm khác Thư viện thế nào?',
         a: '**Bài cần làm** chỉ chứa bài chưa hoàn thành. **Thư viện** chứa toàn bộ bài tập và bài giảng đã được giao, sắp theo Môn › Khóa › Chương › Chủ đề. Bài trong khóa học là bài tự học, không có hạn nộp, nên không nằm ở Bài cần làm (trừ khi giáo viên báo riêng).',
       },
+      {
+        q: 'Nhãn "GV ..." trên bài là gì?',
+        a: 'Là giáo viên đã giao bài đó cho bạn. Nếu bạn học nhiều giáo viên, ở **Bài cần làm** có ô **Mọi giáo viên** để chỉ xem bài của một giáo viên. Bài trong khóa học không có nhãn này.',
+      },
     ],
   },
   {
@@ -87,11 +91,11 @@ export const STUDENT_HELP = [
       },
       {
         q: 'Chuông thông báo báo gì?',
-        a: 'Chuông báo khi giáo viên giao bài tập hoặc bài giảng mới cho bạn.',
+        a: 'Chuông báo khi có bài tập, bài giảng hoặc khóa học mới; khi bạn được gia hạn hoặc được làm lại bài; khi bài đã có điểm hoặc Kiểm tra chung đã mở đáp án. Số cạnh **Bài cần làm** và **Kết quả** cho biết thông báo mới nằm ở mục nào, mở mục đó thì số mất.',
       },
       {
         q: 'Tôi góp ý về app bằng cách nào?',
-        a: 'Bấm **Thêm** (dấu ⋯) ở cuối thanh bên (máy tính) hoặc ngăn kéo menu (điện thoại), rồi bấm **Góp ý**. Góp ý được gửi tới người quản trị app.',
+        a: 'Bấm **Thêm** (dấu ⋯) ở cuối thanh bên (máy tính) hoặc ngăn kéo menu (điện thoại), rồi bấm **Góp ý**. Góp ý được gửi tới các giáo viên của bạn và người quản trị app.',
       },
       {
         q: 'Nút "Bảng bên" dùng để làm gì?',

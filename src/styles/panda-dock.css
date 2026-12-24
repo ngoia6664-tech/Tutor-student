@@ -1,5 +1,5 @@
 /* ===== Cụm góc trái dưới (components/PandaDock.jsx) =====
-   Học sinh: nằm trên nút Góp ý (feedback.css); gia sư không có nút Góp ý nên hạ xuống sát đáy.
+   Học sinh: nằm trên nút Góp ý (feedback.css); giáo viên không có nút Góp ý nên hạ xuống sát đáy.
    Logo tiệm quần áo + gấu vẫy tay (ShopIcon) + bảng LED Xu / Sao (.led-panel ở panda-shop.css) + nút ‹ / › thu gọn cả cụm.
    Không dùng backdrop-filter. */
 .panda-dock {
@@ -18,7 +18,7 @@
 }
 
 /* ----- Tránh che nội dung (cụm cao ~6rem: logo 60px + bảng LED) ----- */
-/* Trang soạn của gia sư có thanh Lưu dính đáy (.sticky-actions): nâng cụm lên trên thanh như của học sinh */
+/* Trang soạn của giáo viên có thanh Lưu dính đáy (.sticky-actions): nâng cụm lên trên thanh như của học sinh */
 body:has(.sticky-actions) .panda-dock.is-tutor {
   bottom: calc(4.6rem + env(safe-area-inset-bottom));
 }

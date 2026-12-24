@@ -1,4 +1,4 @@
-// Chủ đề vừa nhập / thay đổi (Thư viện gia sư): hiện nhãn "Mới" ở cây + thẻ chủ đề cho tới khi mở chủ đề đó.
+// Chủ đề vừa nhập / thay đổi (Thư viện giáo viên): hiện nhãn "Mới" ở cây + thẻ chủ đề cho tới khi mở chủ đề đó.
 // Lưu trên máy này (localStorage: { id: thời điểm ms }), tự hết sau 7 ngày. Lỗi lưu trữ thì bỏ qua, không ảnh hưởng chức năng.
 
 const KEY = 'recent-chapters'

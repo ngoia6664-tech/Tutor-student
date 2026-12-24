@@ -1,0 +1,434 @@
+/* Hộp Cài đặt & chế độ tập trung */
+
+.modal-card.settings-dialog {
+  width: min(560px, 100%);
+  padding: 18px 20px;
+  outline: none;
+}
+
+.settings-head {
+  margin-bottom: 14px;
+}
+
+.settings-head h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.settings-head p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.settings-section-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+
+.settings-inline-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.settings-inline-section .settings-section-title {
+  margin-bottom: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+/* Radio ẩn đúng cách cho trình đọc màn hình & bàn phím */
+.settings-sr-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Thẻ chọn Giao diện Sáng / Tối kèm hình thu nhỏ cố định tông màu */
+.settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.settings-theme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.settings-theme-card:hover {
+  border-color: var(--border-strong);
+}
+
+.settings-theme-card.is-selected {
+  border-color: var(--green);
+  background: var(--surface-soft);
+}
+
+.settings-theme-card:has(.settings-sr-input:focus-visible) {
+  outline: 2px solid var(--green-dark);
+  outline-offset: 2px;
+}
+
+.settings-preview {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 6px;
+  height: 76px;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  overflow: hidden;
+}
+
+.settings-preview.is-light {
+  background: #f6ebda;
+  border-color: #e3cfaf;
+}
+
+.settings-preview.is-dark {
+  background: #201c16;
+  border-color: #635033;
+}
+
+.spv-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 5px;
+  border-radius: 6px;
+}
+
+.settings-preview.is-light .spv-sidebar {
+  background: #2e412a;
+}
+
+.settings-preview.is-dark .spv-sidebar {
+  background: #243623;
+  border: 1px solid #4c5a3e;
+}
+
+.spv-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff4da;
+  margin-bottom: 2px;
+}
+
+.spv-nav {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 244, 218, 0.35);
+}
+
+.spv-nav.is-active {
+  background: #f0be74;
+}
+
+.spv-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.spv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+}
+
+.settings-preview.is-light .spv-header {
+  background: #fff7e9;
+  border: 1px solid #e3cfaf;
+}
+
+.settings-preview.is-dark .spv-header {
+  background: #282219;
+  border: 1px solid #635033;
+}
+
+.spv-bar {
+  width: 44%;
+  height: 5px;
+  border-radius: 99px;
+}
+
+.spv-chip {
+  width: 18px;
+  height: 8px;
+  border-radius: 99px;
+}
+
+.settings-preview.is-light .spv-bar { background: #d6be96; }
+.settings-preview.is-light .spv-chip { background: #256337; }
+.settings-preview.is-dark .spv-bar { background: #635033; }
+.settings-preview.is-dark .spv-chip { background: #91d18b; }
+
+.spv-cards {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.spv-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 6px;
+}
+
+.settings-preview.is-light .spv-card {
+  background: #fffaf1;
+  border: 1px solid #e3cfaf;
+}
+
+.settings-preview.is-dark .spv-card {
+  background: #2c251b;
+  border: 1px solid #635033;
+}
+
+.spv-line {
+  height: 5px;
+  width: 82%;
+  border-radius: 99px;
+}
+
+.spv-line.is-short {
+  width: 58%;
+}
+
+.settings-preview.is-light .spv-line { background: #e3cfaf; }
+.settings-preview.is-light .spv-line.is-accent { background: #448a46; width: 64%; }
+.settings-preview.is-dark .spv-line { background: #4b3d29; }
+.settings-preview.is-dark .spv-line.is-accent { background: #91d18b; width: 64%; }
+
+.settings-theme-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.settings-theme-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: transparent;
+  color: var(--on-green);
+}
+
+.settings-theme-card.is-selected .settings-theme-check {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+/* Hai nút liền nhau cho Thanh bên */
+.settings-segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.settings-seg-btn {
+  min-height: 32px;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.settings-seg-btn:hover:not(.is-active) {
+  background: var(--surface2);
+}
+
+.settings-seg-btn.is-active {
+  background: var(--green);
+  color: var(--on-green);
+}
+
+.settings-seg-btn:focus-visible {
+  outline: 2px solid var(--green-dark);
+  outline-offset: 2px;
+}
+
+/* Công tắc gạt Khi làm việc */
+.settings-switch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.settings-switch-row:hover {
+  border-color: var(--border-strong);
+}
+
+.settings-switch-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-switch-copy strong {
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.settings-switch-copy small {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.settings-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.settings-switch-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--surface2);
+  border: 1px solid var(--border-strong);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.settings-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 0.18s ease;
+}
+
+.settings-switch-input:checked + .settings-switch-track {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+.settings-switch-input:checked + .settings-switch-track::after {
+  transform: translateX(18px);
+}
+
+.settings-switch-input:focus-visible + .settings-switch-track {
+  outline: 2px solid var(--green-dark);
+  outline-offset: 2px;
+}
+
+.settings-actions {
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+
+/* Chế độ tập trung: ẩn chấm đỏ trên chuông và số đếm ở thanh bên */
+.app-frame.is-focus .notif-dot,
+.app-frame.is-focus .nav-item-badge.is-red,
+.app-frame.is-focus .nav-item-badge.is-orange,
+.app-frame.is-focus .nav-item-badge.is-teal,
+.app-frame.is-focus .nav-item-dot-badge {
+  display: none;
+}
+
+@media (max-width: 460px) {
+  .settings-theme-grid {
+    grid-template-columns: 1fr;
+  }
+  .settings-inline-section {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

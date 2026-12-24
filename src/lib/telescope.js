@@ -1,13 +1,13 @@
 // Kính thiên văn: danh sách địa điểm (MỘT nơi duy nhất) + luật mở khóa.
 // Owner sửa ngưỡng Sao / thứ tự / mô tả ngay trong PLACES, không phải đụng component.
 // Hai điều kiện độc lập:
-//   ready — nội dung đã làm xong. false = luôn khóa với MỌI người (học sinh, gia sư), dù đủ Sao hay vào bằng URL.
+//   ready — nội dung đã làm xong. false = luôn khóa với MỌI người (học sinh, giáo viên), dù đủ Sao hay vào bằng URL.
 //   stars — tổng Sao tích lũy cần có. Sao chỉ là mốc tiến trình: mở địa điểm KHÔNG trừ Sao; Xu không dùng ở đây.
 // color: màu nhận diện (vệt sao lúc du hành); nền riêng của từng địa điểm ở styles/telescope.css (html[data-place]).
 // Thêm địa điểm mới: thêm dòng ở đây (ready: false) → soạn dữ liệu trong lib/starSystems.js → đổi ready: true.
 
 export const SOLAR_ID = 'he-mat-troi'
-// Gia sư không có ví Sao: được xem trước địa điểm ĐÃ hoàn thiện (để biết học sinh thấy gì), không vượt được ready
+// Giáo viên không có ví Sao: được xem trước địa điểm ĐÃ hoàn thiện (để biết học sinh thấy gì), không vượt được ready
 export const TUTOR_PREVIEW = true
 
 export const PLACES = [

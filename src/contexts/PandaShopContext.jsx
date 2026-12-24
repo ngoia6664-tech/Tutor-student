@@ -29,16 +29,18 @@ export function PandaShopProvider({ children }) {
     }
   }, [reload])
 
-  // Thưởng mới từ máy chủ (điểm cao do gia sư chấm, Ôn tập, mốc...) → gấu báo một lần rồi đánh dấu đã xem
+  // Thưởng mới từ máy chủ (điểm cao do giáo viên chấm, Ôn tập, mốc...) → gấu báo một lần rồi đánh dấu đã xem
   const announced = useRef(0)
   useEffect(() => {
     const list = data?.unseen
     if (!list?.length) return
     const upto = list.at(-1).id
-    if (upto <= announced.current) return
-    announced.current = upto
-    const { text, big } = rewardMessage(list)
-    if (text) (big ? celebrate : mascotSay)(text, 'cheer')
+    if (upto > announced.current) {
+      const { text, big, hasRevokes } = rewardMessage(list.filter((r) => r.id > announced.current))
+      announced.current = upto
+      if (hasRevokes) mascotSay(text)
+      else if (text) (big ? celebrate : mascotSay)(text, 'cheer')
+    }
     markRewardsSeen(upto).catch(() => {})
   }, [data])
 

@@ -8,14 +8,16 @@ import { formatDate, matchTitle } from '../../lib/format.js'
 import { deleteAssignment } from '../../lib/assignments.js'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
-import { DueBadge, TypeBadge } from '../../components/Badges.jsx'
+import { DueBadge, SharedBadge, TypeBadge } from '../../components/Badges.jsx'
+import { canEditOwned } from '../../lib/chapters.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import Icon from '../../components/Icon.jsx'
 import GradeQueuePanel from '../../components/GradeQueuePanel.jsx'
 import MoreMenu from '../../components/MoreMenu.jsx'
 import { confirmDelete, notifyDeleted } from '../../lib/dialog.js'
 import { AssignDialog, deletePicked, MoveDialog, SelectBar, SelectCheck, useAssignSelection } from '../../components/QuickAssign.jsx'
 
-// Chấm bài (gia sư): hàng đợi công việc — danh sách phẳng mọi bài tập, lọc "Có bài chờ chấm", tìm theo tên.
+// Chấm bài (giáo viên): hàng đợi công việc — danh sách phẳng mọi bài tập, lọc "Có bài chờ chấm", tìm theo tên.
 // Duyệt theo Lớp › Môn › Chủ đề đã có ở Thư viện nên trang này không có cây.
 // Thao tác phụ (Sửa nhiều, Xóa nhiều, Dán JSON) nằm trong menu "⋯"; nút chính là "Soạn bài tập".
 
@@ -39,6 +41,7 @@ function selectModeItems(sel) {
 
 export default function TutorAssignments() {
   const navigate = useNavigate()
+  const { profile } = useAuth()
   // Lọc "Chờ chấm" + ô tìm nhớ trong phiên: mở bài rồi quay lại vẫn còn
   const [filter, setFilter] = useRemembered('tutor-assignments-filter', 'all', (v) => v === 'all' || v === 'pending')
   const [query, setQuery] = useRemembered('tutor-assignments-q', '', (v) => typeof v === 'string')
@@ -50,9 +53,10 @@ export default function TutorAssignments() {
 
   const { data, loading, error, reload } = useAsync(async () => {
     const rows = unwrap(
-      await supabase.from('assignments').select('id, title, type, due_date, created_at, assignment_recipients(status)').order('created_at', { ascending: false })
+      await supabase.from('assignments').select('id, title, type, due_date, created_at, owner_id, version, superseded_at, assignment_recipients(status)').order('created_at', { ascending: false })
     )
-    return rows.map((a) => {
+    // Bản cũ (2.4) chỉ hiện khi còn học sinh mình đang ở bản đó (RLS: dòng giao = học sinh mình dạy) để chấm tiếp
+    return rows.filter((a) => !a.superseded_at || a.assignment_recipients.length > 0).map((a) => {
       const c = { todo: 0, done: 0, checked: 0 }
       a.assignment_recipients.forEach((r) => (c[r.status] += 1))
       return { ...a, counts: c, total: a.assignment_recipients.length }
@@ -107,7 +111,7 @@ export default function TutorAssignments() {
           />
         </div>
         <div className="assign-top-actions">
-          <Link className="btn btn-primary" to="/tutor/assignments/new">
+          <Link className="btn btn-primary" to="/teacher/assignments/new">
             <Icon name="plus" />
             Soạn bài tập
           </Link>
@@ -115,7 +119,7 @@ export default function TutorAssignments() {
             label="Thao tác khác"
             items={[
               ...selectModeItems(pick),
-              { key: 'import', label: 'Nhập bài', icon: 'import', onSelect: () => navigate('/tutor/import') },
+              { key: 'import', label: 'Nhập bài', icon: 'import', onSelect: () => navigate('/teacher/import') },
             ]}
           />
         </div>
@@ -165,9 +169,9 @@ export default function TutorAssignments() {
     </section>
   )
 
-  // Mục dùng cho chọn nhiều; submitted = số học sinh đã nộp (cảnh báo khi xóa)
+  // Mục dùng cho chọn nhiều; submitted = số học sinh đã nộp (cảnh báo khi xóa); locked = Kho chung (không chuyển / xóa)
   function itemOf(a) {
-    return { kind: 'assignment', id: a.id, title: a.title, submitted: a.counts.done + a.counts.checked }
+    return { kind: 'assignment', id: a.id, title: a.title, submitted: a.counts.done + a.counts.checked, locked: !canEditOwned(a, profile) }
   }
 
   function renderAssignment(a) {
@@ -182,12 +186,14 @@ export default function TutorAssignments() {
       <div key={a.id} className={pick.has('assignment', a.id) ? 'list-item is-picked' : 'list-item'}>
         <div className="list-item-title assign-title">
           <SelectCheck sel={pick} item={item} />
-          <Link to={`/tutor/assignments/${a.id}`} style={{ color: 'inherit' }}>
+          <Link to={`/teacher/assignments/${a.id}`} style={{ color: 'inherit' }}>
             {a.title}
           </Link>
         </div>
         <div className="row" style={{ marginBottom: '0.5rem' }}>
           <TypeBadge type={a.type} />
+          {item.locked && <SharedBadge />}
+          {a.superseded_at && <span className="badge badge-warn">Bản cũ · bản {a.version}</span>}
           <DueBadge date={a.due_date} />
           <span className="muted small">Hạn: {formatDate(a.due_date)}</span>
         </div>
@@ -206,7 +212,7 @@ export default function TutorAssignments() {
           )}
         </div>
         <div className="assign-actions">
-          <Link className="btn btn-primary assign-main" to={`/tutor/assignments/${a.id}`}>
+          <Link className="btn btn-primary assign-main" to={`/teacher/assignments/${a.id}`}>
             <Icon name="grade" />
             Theo dõi & chấm
           </Link>
@@ -214,14 +220,18 @@ export default function TutorAssignments() {
             <Icon name="users" />
             Giao ({a.total})
           </button>
-          <Link className="btn" to={`/tutor/assignments/${a.id}/edit`}>
-            <Icon name="edit" />
-            Sửa
-          </Link>
-          <button type="button" className="btn btn-danger" disabled={deleting === a.id} onClick={() => handleDelete(a)}>
-            <Icon name="trash" />
-            {deleting === a.id ? 'Đang xóa...' : 'Xóa'}
-          </button>
+          {!item.locked && (
+            <>
+              <Link className="btn" to={`/teacher/assignments/${a.id}/edit`}>
+                <Icon name="edit" />
+                Sửa
+              </Link>
+              <button type="button" className="btn btn-danger" disabled={deleting === a.id} onClick={() => handleDelete(a)}>
+                <Icon name="trash" />
+                {deleting === a.id ? 'Đang xóa...' : 'Xóa'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     )

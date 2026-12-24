@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
-import { useNotifications } from '../contexts/NotificationsContext.jsx'
+import { kindText, useNotifications } from '../contexts/NotificationsContext.jsx'
 import { formatDate } from '../lib/format.js'
 import Icon from './Icon.jsx'
 
@@ -16,7 +16,7 @@ export function timeAgo(at) {
   return formatDate(at)
 }
 
-// Chuông thông báo: học sinh = bài giao gần đây, gia sư = học sinh nộp bài gần đây.
+// Chuông thông báo: học sinh = bài giao gần đây, giáo viên = học sinh nộp bài gần đây.
 // variant 'top' = nút tròn trên thanh trên cùng; 'side' = hàng có chữ trong thanh bên (bảng mở bên phải nút, không chạy ra ngoài mép trái)
 /** @param {{ variant?: 'top' | 'side' }} props */
 export default function NotificationBell({ variant = 'top' }) {
@@ -151,7 +151,7 @@ export default function NotificationBell({ variant = 'top' }) {
         type="button"
         className={`${side ? 'side-btn' : 'bell-btn'}${unread > 0 ? ' has-new' : ''}`}
         onClick={toggle}
-        aria-label={unread > 0 ? `Thông báo: ${unread} bài mới` : 'Thông báo'}
+        aria-label={unread > 0 ? `Thông báo: ${unread} mới` : 'Thông báo'}
         aria-expanded={open}
         title="Thông báo"
       >
@@ -177,14 +177,15 @@ export default function NotificationBell({ variant = 'top' }) {
             <span className="muted small">14 ngày gần đây</span>
           </div>
           {items.length === 0 ? (
-            <p className="muted small bell-empty">{isTutor ? 'Chưa có học sinh nào nộp bài.' : 'Chưa có bài mới nào được giao.'}</p>
+            <p className="muted small bell-empty">{isTutor ? 'Chưa có học sinh nào nộp bài.' : 'Chưa có thông báo mới.'}</p>
           ) : (
             <ul className="bell-list">
               {items.map((it) => (
                 <li key={it.key}>
-                  <Link to={it.to} className={highlight.has(it.key) ? 'bell-item new' : 'bell-item'}>
+                  {/* Đang ở đúng trang đó: tải lại để thấy hạn mới, điểm mới */}
+                  <Link to={it.to} reloadDocument={it.to === pathname} className={highlight.has(it.key) ? 'bell-item new' : 'bell-item'}>
                     <span className="bell-icon" aria-hidden="true">
-                      {it.kind === 'lesson' ? '📘' : it.kind === 'course' ? '🎓' : it.kind === 'submission' ? '📥' : '✏️'}
+                      {{ lesson: '📘', course: '🎓', submission: '📥', extended: '⏰', reopened: '🔁', answers: '🔑', scored: '💯' }[it.kind] || '✏️'}
                     </span>
                     <span className="bell-body">
                       <span className="bell-kind">
@@ -194,7 +195,7 @@ export default function NotificationBell({ variant = 'top' }) {
                           </>
                         ) : (
                           <>
-                            {it.kind === 'lesson' ? 'Bài giảng mới' : it.kind === 'course' ? 'Bạn được giao khóa học' : 'Bài tập mới'}
+                            {it.kind === 'course' ? 'Bạn được giao khóa học' : kindText(it)}
                             {it.kind === 'assignment' && it.status !== 'todo' && ' · đã nộp'}
                           </>
                         )}

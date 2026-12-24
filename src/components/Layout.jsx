@@ -36,7 +36,7 @@ const ScienceLab = lazy(() => import('./science-lab/ScienceLab.jsx'))
 const SettingsPanel = lazy(() => import('./SettingsPanel.jsx'))
 // Gấu trúc (hình vẽ nặng): tải sau khi trang đã hiện; tắt linh vật trong Cài đặt thì không tải
 const Mascot = lazy(() => import('./Mascot.jsx'))
-import { NotificationsProvider } from '../contexts/NotificationsContext.jsx'
+import { NotificationsProvider, useNotifications } from '../contexts/NotificationsContext.jsx'
 import { countOpenReports, REPORTS_CHANGED } from '../lib/reports.js'
 import { countUnseenFeedback, FEEDBACK_CHANGED } from '../lib/feedback.js'
 import FeedbackButton from './FeedbackButton.jsx'
@@ -49,6 +49,7 @@ import StreakFlame from './StreakFlame.jsx'
 import ScrollMemory from './ScrollMemory.jsx'
 import { RESTORE } from './ListLink.jsx'
 import { listUrl, rememberList } from '../lib/navMemory.js'
+import { isAppProject } from '../lib/teacherData/access'
 import { isFocusPage } from '../lib/focusPage.js'
 import TutorTodoPanel from './TutorTodoPanel.jsx'
 import TutorRecentPanel from './TutorRecentPanel.jsx'
@@ -57,7 +58,7 @@ import StudentTodayPanel from './StudentTodayPanel.jsx'
 // Tham số URL của Kính thiên văn (địa điểm đang xem)
 const PLACE_PARAM = 'vu-tru'
 
-// Khung điều hướng (styles/shell.css): gia sư màn rộng = thanh bên ghim (☰ thu gọn thành dải icon), màn hẹp = ngăn kéo;
+// Khung điều hướng (styles/shell.css): giáo viên màn rộng = thanh bên ghim (☰ thu gọn thành dải icon), màn hẹp = ngăn kéo;
 // học sinh điện thoại = thanh tab dưới + ngăn kéo cho các nút phụ, máy rộng = menu ngang như cũ
 const SIDE_DOCKED = '(min-width: 1024px)'
 const WIDE_CTX = '(min-width: 1360px)'
@@ -102,17 +103,27 @@ const INTRO_MS = 2500
 const NAV = {
   tutor: [
     // `group`: tiêu đề nhóm nhỏ trong thanh bên (hiện khi đổi nhóm; thanh bên thu gọn thì chỉ còn đường kẻ)
-    { to: '/tutor', label: 'Học sinh', icon: 'users', end: true, also: /^\/tutor\/students\//, group: 'Dạy học' },
-    { to: '/tutor/library', label: 'Thư viện', icon: 'library', group: 'Dạy học' },
-    { to: '/tutor/assignments', label: 'Chấm bài', icon: 'grade', group: 'Dạy học' },
-    { to: '/tutor/import', label: 'Nhập bài', icon: 'import', group: 'Công cụ' },
+    { to: '/teacher/students', label: 'Học sinh', icon: 'users', end: true, also: /^\/teacher(?:\/?$|\/students\/)/, group: 'Dạy học' },
+    { to: '/teacher/library', label: 'Thư viện', icon: 'library', group: 'Dạy học' },
+    { to: '/teacher/assignments', label: 'Chấm bài', icon: 'grade', group: 'Dạy học' },
+    { to: '/teacher/import', label: 'Nhập bài', icon: 'import', group: 'Công cụ' },
     // `more`: ẩn sau nút "⋯ Thêm" của nhóm cho thanh bên ngắn lại (mục đang mở vẫn hiện)
-    { to: '/tutor/reports', label: 'Báo lỗi đề', icon: 'flag', badge: 'reports', group: 'Công cụ', more: true },
-    { to: '/tutor/feedback', label: 'Góp ý', icon: 'chat', badge: 'feedback', group: 'Công cụ', more: true },
+    { to: '/teacher/reports', label: 'Báo lỗi đề', icon: 'flag', badge: 'reports', group: 'Công cụ', more: true },
+    { to: '/teacher/feedback', label: 'Góp ý', icon: 'chat', badge: 'feedback', group: 'Công cụ', more: true },
+  ],
+  // Admin: khu /admin + phần Kho chung của khu /teacher (admin không dạy, không chấm)
+  admin: [
+    { to: '/admin', label: 'Tài khoản', icon: 'users', end: true, group: 'Quản trị' },
+    { to: '/admin/streaks', label: 'Chuỗi học sinh', icon: 'zap', group: 'Quản trị' },
+    { to: '/admin/archives', label: 'Kho lưu trữ', icon: 'inbox', group: 'Quản trị' },
+    { to: '/teacher/library', label: 'Thư viện gốc', icon: 'library', group: 'Kho chung' },
+    { to: '/teacher/assignments', label: 'Bài tập', icon: 'assignment', group: 'Kho chung' },
+    { to: '/teacher/import', label: 'Nhập bài', icon: 'import', group: 'Kho chung' },
+    { to: '/teacher/feedback', label: 'Góp ý', icon: 'chat', badge: 'feedback', group: 'Kho chung', more: true },
   ],
   student: [
-    { to: '/student', label: 'Bài cần làm', icon: 'todo', end: true },
-    { to: '/student/results', label: 'Kết quả', icon: 'results' },
+    { to: '/student', label: 'Bài cần làm', icon: 'todo', end: true, badge: 'notices' },
+    { to: '/student/results', label: 'Kết quả', icon: 'results', badge: 'notices' },
     { to: '/student/mistakes', label: 'Ôn tập', icon: 'refresh' },
     { to: '/student/library', label: 'Thư viện', icon: 'library' },
   ],
@@ -120,14 +131,14 @@ const NAV = {
 
 export default function Layout() {
   const { profile, signOut } = useAuth()
-  const items = NAV[profile.role] || []
+  const items = NAV[profile.role === 'student' ? 'student' : profile.role === 'admin' ? 'admin' : 'tutor']
   const { pathname, search } = useLocation()
   // Trang danh sách: nhớ URL (chủ đề, bộ lọc) cho tab menu của nó — bấm lại tab là về đúng chỗ cũ
   rememberList(pathname, search)
   // Trong Thư viện, đổi chủ đề chỉ đổi cột phải: giữ nguyên trang (không chạy lại hiệu ứng, không mất mục lục)
-  const pageKey = pathname.match(/^\/(tutor|student)\/library/)?.[0] ?? pathname
+  const pageKey = pathname.match(/^\/(teacher|student)\/library/)?.[0] ?? pathname
 
-  const isTutor = profile.role === 'tutor'
+  const isTutor = profile.role !== 'student'
 
   async function confirmSignOut() {
     const ok = await askConfirm({
@@ -146,7 +157,7 @@ export default function Layout() {
   }
 
   useEffect(() => {
-    prefetchPages(profile.role)
+    prefetchPages(profile.role === 'student' ? 'student' : 'tutor')
   }, [profile.role])
   // Thanh bên / ngăn kéo menu: mở bằng nút ☰; đổi trang hoặc đổi cỡ màn hình thì đóng ngăn kéo
   const docked = useMedia(SIDE_DOCKED)
@@ -176,7 +187,7 @@ export default function Layout() {
   const [ctxCollapsed, setCtxCollapsed] = useState(loadCtxCollapsed)
   const menuBtn = useRef(/** @type {HTMLButtonElement | null} */ (null))
   const sideRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const railMode = docked // màn rộng: ☰ thu gọn / mở rộng thanh bên (cả gia sư lẫn học sinh) thay vì mở ngăn kéo
+  const railMode = docked // màn rộng: ☰ thu gọn / mở rộng thanh bên (cả giáo viên lẫn học sinh) thay vì mở ngăn kéo
   // Cột phải (ContextPanel): màn < 1360px là ngăn kéo bên phải, màn ≥ 1360px cho phép thu gọn / mở rộng
   const [ctxOpen, setCtxOpen] = useState(false)
   useEffect(() => {
@@ -390,12 +401,7 @@ export default function Layout() {
         >
           <Icon name={it.icon} size={19} />
           <span className="side-label">{it.label}</span>
-          {it.badge && badges[it.badge] > 0 && (
-            // key theo số: số đổi thì nhãn nảy lên một lần (reports.css)
-            <span key={badges[it.badge]} className="nav-badge" aria-label={`${badges[it.badge]} ${it.badge === 'reports' ? 'câu chờ xem' : 'góp ý chưa xem'}`}>
-              {badges[it.badge]}
-            </span>
-          )}
+          {it.badge && <NavBadge item={it} count={badges[it.badge]} />}
         </NavLink>,
         groupMore.length > 0 && (
           <button
@@ -418,7 +424,7 @@ export default function Layout() {
 
   const content = (
     <div className={`app ${isTutor ? 'is-tutor' : 'is-student'}${intro ? ' is-intro' : ''}`}>
-      {/* Thanh bên chung cho gia sư và học sinh: màn rộng ghim / thu gọn thành dải icon, màn hẹp là ngăn kéo */}
+      {/* Thanh bên chung cho giáo viên và học sinh: màn rộng ghim / thu gọn thành dải icon, màn hẹp là ngăn kéo */}
       <aside id="app-side" ref={sideRef} className={`side ${drawer ? 'is-open' : ''}`} aria-label="Menu">
         <div className="side-head">
           {brand}
@@ -472,13 +478,13 @@ export default function Layout() {
           {(footMore || /\/(shop|help)$/.test(pathname)) && (
             <>
               {(docked || !isTutor) && (
-                <NavLink to={`/${profile.role === 'tutor' ? 'tutor' : 'student'}/shop`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Cửa hàng gấu">
+                <NavLink to={`/${profile.role !== 'student' ? 'teacher' : 'student'}/shop`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Cửa hàng gấu">
                   <Icon name="shop" />
                   <span className="side-label">Cửa hàng gấu</span>
                 </NavLink>
               )}
               {!isTutor && <FeedbackButton />}
-              <NavLink to={`/${isTutor ? 'tutor' : 'student'}/help`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Hỏi đáp">
+              <NavLink to={`/${isTutor ? 'teacher' : 'student'}/help`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Hỏi đáp">
                 <Icon name="help" />
                 <span className="side-label">Hỏi đáp</span>
               </NavLink>
@@ -538,6 +544,11 @@ export default function Layout() {
         </header>
         <main className="page">
           <div className="page-body">
+            {profile.role === 'teacher' && isAppProject(import.meta.env.VITE_SUPABASE_URL) && (
+              <a href="/teacher" style={{ display: 'inline-block', marginBottom: 8, fontSize: 13, fontWeight: 600 }}>
+                Mở giao diện mới
+              </a>
+            )}
             <InstallBanner />
             {/* key theo đường dẫn: mỗi lần đổi trang chạy lại hiệu ứng hiện trang và xóa lỗi cũ */}
             <div key={pageKey} className="page-enter">
@@ -594,11 +605,11 @@ export default function Layout() {
               to={listUrl(it.to)}
               state={RESTORE}
               end={it.end}
-              aria-label={it.label}
-              className={({ isActive }) => (isActive ? 'dock-tab is-active' : 'dock-tab')}
+              className={({ isActive }) => (isActive || it.also?.test(pathname) ? 'dock-tab is-active' : 'dock-tab')}
             >
               <Icon name={it.icon} size={21} />
               <span className="dock-text">{it.label}</span>
+              {it.badge && <NavBadge item={it} />}
             </NavLink>
           ))}
         </nav>
@@ -611,7 +622,7 @@ export default function Layout() {
       {/* Đổi trang thì lên đầu; Back / Forward / mở lại tab thì về đúng chỗ cũ */}
       <ScrollMemory />
       <ScrollJump />
-      {/* Học sinh: cửa hàng + Góp ý luôn nằm trong thanh bên / ngăn kéo (Xu / Sao ở Bảng bên); chỉ gia sư màn hẹp còn cụm nổi */}
+      {/* Học sinh: cửa hàng + Góp ý luôn nằm trong thanh bên / ngăn kéo (Xu / Sao ở Bảng bên); chỉ giáo viên màn hẹp còn cụm nổi */}
       {!docked && isTutor && <PandaDock />}
       <DialogHost />
       {exploring && (
@@ -664,11 +675,26 @@ export default function Layout() {
       )}
     </div>
   )
-  // Chuông + thông báo nổi + gấu nói: học sinh = bài mới được giao, gia sư = học sinh vừa nộp bài
+  // Chuông + thông báo nổi + gấu nói: học sinh = bài mới, gia hạn, làm lại, có điểm; giáo viên = học sinh vừa nộp bài
   return <NotificationsProvider><PandaShopProvider>{content}</PandaShopProvider></NotificationsProvider>
 }
 
-// Gia sư: số đếm trên menu (câu bị báo lỗi đang chờ, góp ý chưa xem).
+const BADGE_TEXT = { reports: 'câu chờ xem', feedback: 'góp ý chưa xem', notices: 'thông báo mới' }
+
+/** Số cạnh mục menu. Học sinh ('notices'): số thông báo mới của chính tab đó, đọc ở đây vì Layout nằm ngoài NotificationsProvider.
+ * @param {{ item: { to: string, badge?: string }, count?: number }} props */
+function NavBadge({ item, count }) {
+  const { tabNew } = useNotifications()
+  const n = count ?? tabNew[item.to] ?? 0
+  // key theo số: số đổi thì nhãn nảy lên một lần (reports.css)
+  return n > 0 && (
+    <span key={n} className="nav-badge" aria-label={`${n} ${BADGE_TEXT[item.badge]}`}>
+      {n}
+    </span>
+  )
+}
+
+// Giáo viên: số đếm trên menu (câu bị báo lỗi đang chờ, góp ý chưa xem).
 // Cập nhật khi đổi trang, khi trang phát sự kiện eventName (xử lý xong), khi quay lại tab
 function useLiveCount(enabled, pathname, countFn, eventName) {
   const [count, setCount] = useState(0)

@@ -5,7 +5,7 @@ import { gradeLabel, keyOf, sectionLabel, sortChapters, subjectLabel } from './c
 const round2 = (n) => Math.round(n * 100) / 100
 const avgOf = (list) => list.reduce((n, p) => n + p.score, 0) / list.length
 
-// Điểm một bài: điểm gia sư chấm → điểm máy chấm khi cả bài chấm máy → null (chờ chấm, không vẽ)
+// Điểm một bài: điểm giáo viên chấm → điểm máy chấm khi cả bài chấm máy → null (chờ chấm, không vẽ)
 export function pointScore(r) {
   if (r.status === 'checked' && r.score !== null && r.score !== undefined) return Number(r.score)
   const m = r.machine
@@ -143,7 +143,7 @@ export function weakGroupKeys(tree, out = []) {
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 const vi = (n) => String(Math.round(n * 10) / 10).replace('.', ',')
 
-// Lời gấu khi mở biểu đồ. voice: 'student' (nói với học sinh) | 'tutor' (báo gia sư về học sinh)
+// Lời gấu khi mở biểu đồ. voice: 'student' (nói với học sinh) | 'tutor' (báo giáo viên về học sinh)
 // Trả về { text, cheer } | null; cheer = bài mới nhất là điểm cao nhất từ trước tới giờ (≥ 3 bài)
 export function chartComment(points, voice) {
   if (!points.length) return null

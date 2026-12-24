@@ -1,0 +1,31 @@
+﻿.lumi-dock { position: fixed; right: 20px; bottom: 14px; z-index: 150; color: var(--ink); }
+.lumi-launcher { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.lumi-launcher .lumi { width: 48px; }
+.lumi-panel { position: absolute; right: 0; bottom: 123px; width: 410px; height: min(540px, calc(100dvh - 160px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--bg); box-shadow: 0 14px 48px #0003; }
+.lumi-header { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 4px; background: var(--surface-soft); border-bottom: 1px solid var(--border); }
+.lumi-header .lumi { width: 88px; flex-shrink: 0; }
+.lumi-header strong { display: block; font-size: 18px; }
+.lumi-header small { display: block; color: var(--muted); font-size: 12px; }
+.lumi-header .icon-btn { margin-left: auto; }
+.lumi-history { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; }
+.lumi-message { width: fit-content; max-width: 100%; min-width: 0; margin-bottom: 12px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); line-height: 1.65; font-size: 14px; overflow-wrap: anywhere; }
+.lumi-user { margin-left: auto; background: var(--mint); }
+.lumi-message:empty { display: none; }
+.lumi-notice { margin: 6px 0 0; color: var(--danger); }
+.lumi-status { display: block; color: var(--muted); padding-top: 4px; }
+.lumi-privacy { margin: 0; padding: 4px 14px 8px; font-size: 11px; line-height: 1.5; color: var(--muted); }
+.lumi-compose { display: flex; gap: 8px; align-items: flex-end; padding: 0 12px; }
+.lumi-compose textarea { resize: none; flex: 1; min-width: 0; max-height: 100px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 9px 10px; background: var(--surface-soft); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.5; }
+.lumi-send { border: 0; border-radius: 10px; min-width: 44px; height: 44px; padding: 8px; background: var(--green); color: var(--on-green); cursor: pointer; }
+.lumi-send:disabled { opacity: .45; cursor: default; }
+.lumi-hint { padding: 6px 14px 10px; color: var(--muted); font-size: 11px; }
+.lumi-dock button:focus-visible, .lumi-compose textarea:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.lumi-message .math-table-wrap { max-width: 100%; }
+.lumi-message .katex { font-size: 1.05em; }
+@media (max-width: 480px) {
+  .lumi-dock { right: 12px; bottom: 10px; }
+  .lumi-panel { width: calc(100vw - 24px); bottom: 112px; height: min(540px, calc(100dvh - 140px)); }
+}
+:root[data-motion="reduced"] .lumi * { animation: none !important; transition: none !important; }
+
+.lumi-message th, .lumi-message td { white-space: nowrap; }

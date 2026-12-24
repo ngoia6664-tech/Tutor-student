@@ -187,6 +187,19 @@ a.list-item:active {
   color: #34d399;
   box-shadow: 0 0 10px rgba(16, 185, 129, 0.15);
 }
+.badge-teacher {
+  background: rgba(14, 165, 233, 0.12);
+  border-color: rgba(14, 165, 233, 0.35);
+  color: #38bdf8;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.badge-teacher-icon {
+  font-size: 0.88em;
+  line-height: 1;
+}
 .badge-muted {
   color: var(--muted);
   border-color: rgba(255, 255, 255, 0.08);
@@ -581,6 +594,11 @@ input[type='radio'] {
   background: var(--primary-soft);
   border-color: var(--primary-soft);
   border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.alert-warn {
+  background: var(--warn-soft);
+  border-color: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
 }
 .alert-actions {
   display: flex;
@@ -1018,6 +1036,12 @@ input[type='search'].custom-select-search-input {
   color: #166534;
   box-shadow: none;
 }
+:root[data-theme="light"] .badge-teacher {
+  background: rgba(3, 105, 161, 0.1);
+  border-color: rgba(3, 105, 161, 0.3);
+  color: #0369a1;
+  box-shadow: none;
+}
 :root[data-theme="light"] .badge-muted {
   border-color: var(--border);
 }
@@ -1171,3 +1195,12 @@ textarea {
   opacity: 0.45;
   pointer-events: none;
 }
+
+/* Nhóm + mã mời (GroupInvite, JoinCodePanel) */
+.group-invite { text-align: center; }
+.group-invite-code { font-size: 2.2rem; font-weight: 700; letter-spacing: 0.25em; margin: 0.5rem 0; }
+.group-invite-qr { display: block; margin: 0.5rem auto; border-radius: 8px; background: #fff; }
+.group-invite-link { word-break: break-all; }
+.group-invite .row { justify-content: center; }
+.join-code-form { display: flex; gap: 0.5rem; }
+.join-code-form input { flex: 1; min-width: 0; text-transform: uppercase; }

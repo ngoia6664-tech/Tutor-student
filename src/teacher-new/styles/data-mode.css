@@ -1,0 +1,239 @@
+/* Chế độ dữ liệu thật (C3-1): dải nhãn, khóa "Đang phát triển", trạng thái tải / lỗi. Ở chế độ mock chỉ dùng dải nhãn. */
+.data-real-strip {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  padding: 3px 14px;
+  border-radius: 0 0 10px 10px;
+  background: #b45309;
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dev-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: not-allowed;
+}
+
+.dev-lock-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  text-align: center;
+  opacity: 0.85;
+  cursor: not-allowed;
+  user-select: none;
+}
+.dev-lock-box strong { color: var(--ink); font-size: 13.5px; }
+.dev-lock-box small { font-size: 12px; max-width: 420px; }
+.dev-lock-ico { font-size: 20px; line-height: 1; }
+.dev-lock-page { margin: 24px auto; max-width: 560px; min-height: 220px; }
+
+@media (max-width: 400px) {
+  .ov-flat-metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-flat-val, .ov-flat-num-row, .ov-flat-num-row .dev-lock { white-space: normal; }
+  .ov-flat-num-row { flex-wrap: wrap; }
+  .ov-flat-num-row .dev-lock { max-width: 100%; overflow-wrap: anywhere; }
+}
+
+.data-state {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 16px;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+  color: var(--ink);
+  background: transparent;
+  text-align: center;
+}
+.data-state.is-error p { color: var(--danger); }
+.data-state button {
+  margin-top: 10px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: var(--on-green);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.data-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.data-state-actions button { margin-top: 0; }
+.data-state a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--green-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: 6px;
+}
+.data-state a:focus-visible,
+.data-state button:focus-visible {
+  outline: 3px solid var(--green-dark);
+  outline-offset: 3px;
+}
+
+/* ---- Kính mờ CHẾ ĐỘ A (Anh chốt 21/11): thanh bên + đầu trang giữ backdrop-filter như mẫu khi máy khỏe; tắt mờ khi
+   giảm trong suốt / giảm chuyển động / data-motion="reduced" / máy yếu hoặc chế độ Tối ưu (data-perf="lite", frame.tsx).
+   Nền của hai khối (palette.css: --cream, gradient --sidebar-bg) vốn đặc nên tắt mờ không đổi màu, chữ vẫn rõ. ---- */
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
+  .sidebar, .top-header { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+:root[data-motion="reduced"] .sidebar,
+:root[data-motion="reduced"] .top-header,
+:root[data-perf="lite"] .sidebar,
+:root[data-perf="lite"] .top-header {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- Chấm bài, chế độ dữ liệu thật (C3-2): ô tổng điểm nhập tay, lỗi lưu, ảnh bài làm nộp kèm ---- */
+.grading-total-input {
+  width: 96px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--positive);
+  font: inherit;
+  font-size: 30px;
+  font-weight: 800;
+  text-align: center;
+}
+.grading-total-input:focus-visible { outline: 3px solid rgba(var(--accent-rgb), 0.45); outline-offset: 1px; }
+.grading-save-error { margin: 6px 0 0; color: var(--danger); font-size: 12.5px; font-weight: 600; }
+.grading-load-line { padding: 12px 4px; }
+.real-submission-images { margin-bottom: 12px; }
+.real-img-row { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; }
+.real-img-row button { flex: 0 0 auto; padding: 0; border: 1px solid var(--border-strong); border-radius: 10px; background: none; cursor: zoom-in; }
+.real-img-row img { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 9px; }
+/* Ảnh gắn theo cả bài nên phải còn trên màn khi cuộn tới câu cuối. Màn hẹp cuộn cả trang nên giữ như cũ. */
+@media (width >= 1366px) {
+  .real-submission-images { position: sticky; top: 0; z-index: 3; flex: 0 0 auto; display: flex; align-items: center; gap: 12px; margin: 0; background: var(--surface); border-bottom: 1px solid var(--border-strong); }
+  .real-submission-images .real-img-row { min-width: 0; }
+  .real-submission-images .real-img-row img { width: 72px; height: 56px; }
+  .grading-q-scroll:has(.real-submission-images) { scroll-padding-top: 76px; }
+}
+.tracking-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(620px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface, var(--bg));
+  color: var(--ink);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.tracking-dialog[open] { display: flex; flex-direction: column; }
+.tracking-dialog > :not(.tracking-rows) { flex-shrink: 0; }
+.tracking-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.tracking-head, .tracking-filters, .tracking-counts, .tracking-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.tracking-head { justify-content: space-between; }
+.tracking-head h2, .tracking-title { margin: 0; }
+.tracking-title { margin-top: 8px; }
+.tracking-filters { margin-block: 8px; }
+.tracking-filters label { display: grid; flex: 1; min-width: 0; gap: 4px; }
+.tracking-filters select {
+  width: 100%;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface, var(--bg));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .tracking-filters { flex-direction: column; align-items: stretch; }
+  .tracking-filters label { width: 100%; }
+}
+.matrix-cell-readonly { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.matrix-readonly-tag { font-size: 10.5px; line-height: 1.2; }
+.tracking-scope { display: flex; align-items: center; gap: 6px; }
+.tracking-scope input { width: auto; margin: 0; }
+.tracking-dialog .btn-secondary { color: var(--ink); background: var(--surface-soft); }
+.tracking-dialog .btn-secondary:hover:not(:disabled) { background: var(--mint); }
+.tracking-counts { margin-block: 10px; }
+.tracking-rows {
+  max-height: min(46dvh, 440px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.tracking-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding: 8px 4px;
+}
+.tracking-reminder button:disabled { cursor: not-allowed; opacity: .65; }
+.tracking-row-actions, .exam-action-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exam-action-fields { border: 0; padding: 0; margin: 0; }
+.exam-action-fields label:last-child { flex: 1 1 200px; }
+.exam-action-dialog { width: min(480px, calc(100% - 24px)); gap: 12px; }
+.exam-action-dialog h2, .exam-action-dialog p { margin: 0; }
+.exam-publish { padding: 8px 0; }
+.exam-publish summary { cursor: pointer; }
+.exam-publish .tracking-filters { align-items: end; }
+.exam-publish .tracking-filters label { min-width: min(210px, 100%); }
+@media (max-width: 640px) {
+  .tracking-dialog > .tracking-rows { flex-shrink: 0; max-height: none; overflow: visible; }
+  .tracking-rows li { grid-template-columns: minmax(0, 1fr); }
+  .exam-publish .tracking-filters { align-items: stretch; }
+}

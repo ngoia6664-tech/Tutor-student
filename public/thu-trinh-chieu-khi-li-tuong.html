@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trình chiếu · Phương trình trạng thái khí lí tưởng</title>
+<style>
+:root {
+  color-scheme: dark;
+  --ground: #111916; --bar: #19221e; --board: #153328;
+  --ink: #f5f2e8; --muted: #b8c8be; --line: #43554b; --gold: #edbe69; --mint: #a8e5c6;
+  font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f8f6ed; --bar: #eeeee3; --board: #e3eee7;
+  --ink: #17251e; --muted: #485c51; --line: #95a69a; --gold: #f0c778; --mint: #166247;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); min-height: 100dvh; display: flex; flex-direction: column; }
+header, footer { display: flex; gap: .65rem; align-items: center; padding: .65rem clamp(1rem, 4vw, 4rem); background: var(--bar); }
+header { border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); justify-content: space-between; flex-wrap: wrap; }
+header .actions { margin-left: auto; }
+.actions, .navigation { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+button { color: inherit; background: transparent; border: 1px solid var(--line); border-radius: .35rem; min-height: 44px; padding: .4rem .8rem; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .42; cursor: default; }
+button:focus-visible, summary:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; }
+.primary { background: var(--gold); border-color: var(--gold); color: #222015; min-width: 8rem; }
+.brand { font-weight: 700; }
+.subject, .position, .hint { color: var(--muted); }
+main { flex: 1; width: min(100%, 1600px); margin: auto; padding: clamp(1.25rem, 4vw, 4rem); display: grid; align-content: center; }
+.chapter { margin: 0 0 .45rem; color: var(--mint); font-size: clamp(.95rem, 1.2vw, 1.2rem); }
+h1 { font-size: clamp(2rem, 4vw, 4.25rem); line-height: 1.08; letter-spacing: -.035em; margin: 0 0 .45em; }
+h2 { margin: 0 0 .3em; color: var(--mint); font-size: 1.13em; }
+p, ul { margin: 0 0 .55em; }
+ul { padding-left: 1.2em; }
+li + li { margin-top: .35em; }
+.lead, .body { font-size: clamp(1.1rem, 2vw, 2rem); }
+.lead { margin-bottom: .9em; }
+.body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(1.2rem, 4vw, 4rem); align-items: center; }
+.wide { grid-template-columns: minmax(0, 1fr); }
+.illustration { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.block { margin-bottom: .65em; }
+.block[data-hidden] { visibility: hidden; }
+.block.enter { animation: reveal 370ms cubic-bezier(.2,.75,.25,1) both; }
+@keyframes reveal { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .block.enter { animation: none; } }
+.math { font: 1.65em/1.32 Cambria, "Times New Roman", serif; }
+.fraction { display: inline-grid; text-align: center; vertical-align: middle; margin: 0 .1em; }
+.fraction span:first-child { border-bottom: .045em solid; padding: 0 .13em; }
+figure { margin: 0; }
+figcaption { font-size: .65em; color: var(--muted); margin-top: .6em; }
+.models { display: grid; grid-template-columns: 1fr 1fr; gap: .8em; padding: .8em; border: 1px solid var(--line); background: var(--board); }
+.model { text-align: center; font-size: .75em; }
+.vessel { aspect-ratio: 1.45; position: relative; border: 2px solid var(--muted); margin-bottom: .5em; }
+.particle { position: absolute; width: 11%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); background: var(--mint); }
+.point .particle { width: 4%; }
+.velocity .particle { width: 4%; }
+.particle b { position: absolute; top: 50%; left: 50%; font: 600 .9em/1 system-ui; color: var(--mint); transform: translateY(-50%) rotate(var(--angle)); transform-origin: left center; }
+.warm .particle b { font-size: 1.35em; }
+dialog { color: var(--ink); background: var(--bar); border: 1px solid var(--line); width: min(35rem, 92vw); max-height: 85dvh; border-radius: .5rem; padding: 1.25rem; }
+dialog::backdrop { background: #0009; }
+dialog button { text-align: left; }
+dialog .actions { justify-content: space-between; margin-bottom: .8em; }
+#entries { display: grid; gap: .35em; }
+#entries button[aria-current] { border-color: var(--gold); }
+details { padding: .65rem clamp(1rem, 4vw, 4rem); color: var(--muted); }
+details p { margin-top: .4em; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 680px) {
+  .body { grid-template-columns: 1fr; gap: .4rem; }
+  .subject, .hint { display: none; }
+  footer .navigation { order: -1; width: 100%; }
+}
+@media (min-width: 681px) and (max-height: 800px) {
+  main { padding-block: 1.5rem; }
+  h1 { font-size: clamp(2rem, 3.5vw, 3.5rem); }
+  .lead, .body { font-size: clamp(1.1rem, 1.75vw, 1.65rem); }
+}
+</style>
+<header>
+  <span class="brand">Study with Duy Anh</span><span class="subject">· Vật lí 12</span>
+  <div class="actions"><button id="theme" type="button">Nền sáng</button><button id="fullscreen" type="button">Toàn màn hình</button></div>
+</header>
+<main id="slide" aria-labelledby="title"></main>
+<footer>
+  <button id="contents" type="button">☰ Mục lục</button>
+  <div class="navigation">
+    <button id="previous" type="button">← Quay lại</button>
+    <span id="position" class="position"></span>
+    <button id="next" class="primary" type="button">Hiện tiếp →</button>
+  </div>
+  <span class="hint">← / → chuyển bước</span>
+</footer>
+<details id="notes"><summary>Ghi chú dạy thử · hiện trên màn hình này</summary><p id="note"></p></details>
+<dialog id="menu" aria-labelledby="menu-title">
+  <div class="actions"><strong id="menu-title">Mục lục trình chiếu</strong><form method="dialog"><button>Đóng</button></form></div>
+  <nav id="entries" aria-label="Chọn trang"></nav>
+</dialog>
+<div class="sr-only" id="announcement" role="status"></div>
+<script>
+const fraction = (top, bottom) => `<span class="fraction"><span>${top}</span><span>${bottom}</span></span>`;
+const math = (html, label) => `<div class="math" role="math" aria-label="${label}">${html}</div>`;
+const block = (html, step = 0) => ({ html, step });
+const points = [[20,24,-40],[70,27,190],[35,53,125],[78,62,-75],[19,78,15],[57,79,220]];
+function vessel(label, style) {
+  const arrows = style.includes('velocity');
+  const particles = points.map(([x,y,angle]) =>
+    `<span class="particle" style="left:${x}%;top:${y}%;--angle:${angle}deg">${arrows ? '<b>⟶</b>' : ''}</span>`
+  );
+  return `<div class="model"><div class="vessel ${style}" aria-hidden="true">${particles.join('')}</div>${label}</div>`;
+}
+const comparison = `<figure><div class="models">${vessel('Khí thực', '')}${vessel('Khí lí tưởng', 'point')}</div><figcaption>Sơ đồ so sánh hai cách mô tả phân tử.</figcaption></figure>`;
+const heating = `<figure><div class="models">${vessel('Trước khi đun', 'velocity')}${vessel('Sau khi đun', 'velocity warm')}</div><figcaption>Cùng một bình kín, cứng. Mũi tên dài hơn biểu thị tốc độ phân tử trung bình tăng.</figcaption></figure>`;
+const stateEquation = math(`${fraction('p₁V₁','T₁')} = ${fraction('p₂V₂','T₂')}`, 'p một V một chia T một bằng p hai V hai chia T hai');
+const sections = [
+  { numeral: 'I', title: 'Mô hình khí lí tưởng', slides: [
+    { title: 'Ta đơn giản hóa điều gì?', lead: 'Quan sát hai cách mô tả các phân tử khí.', layout: 'illustration',
+      columns: [[block(comparison)], [block('<h2>Hai giả thiết</h2><ul><li>Coi phân tử là chất điểm.</li><li>Chỉ xét tương tác khi va chạm.</li></ul>', 1)]],
+      note: 'Mời học sinh nêu điểm khác nhau trên sơ đồ rồi bấm Hiện tiếp để chốt hai giả thiết.' },
+    { title: 'Khi nào mô hình gần đúng tốt?', lead: 'Nếu nén khí rất mạnh, mô hình còn phù hợp không?', layout: 'wide',
+      columns: [[block('<h2>Điều kiện áp dụng gần đúng</h2><p>Khí đủ loãng, áp suất không quá cao và nhiệt độ đủ xa vùng hóa lỏng.</p>', 1), block('<h2>Lỗi hay gặp</h2><p>Phân tử khí lí tưởng vẫn va chạm với nhau và với thành bình.</p>', 2)]],
+      note: 'Cho lớp dự đoán trước khi hiện điều kiện. Dùng lượt bấm cuối để nhắc về va chạm.' }
+  ] },
+  { numeral: 'II', title: 'Phương trình trạng thái', slides: [
+    { title: 'So sánh hai trạng thái', lead: 'Theo dõi cùng một lượng khí trước và sau khi biến đổi.', layout: '',
+      columns: [[block('<h2>Hệ thức tổng quát</h2>' + stateEquation + '<p>Nhiệt độ tuyệt đối tính bằng kelvin.</p>', 1)], [block(heating)]],
+      note: 'Cho lớp chỉ ra đại lượng được giữ nguyên trong ví dụ, rồi mới hiện hệ thức tổng quát.' },
+    { title: 'Khi thể tích giữ nguyên', lead: 'Bình kín, cứng cho ta V₁ = V₂.', layout: '',
+      columns: [[block(stateEquation), block(math(`${fraction('p₁','T₁')} = ${fraction('p₂','T₂')}`, 'p một chia T một bằng p hai chia T hai'), 1)], [block('<h2>Rút ra</h2><p>Với cùng lượng khí ở thể tích không đổi, áp suất tỉ lệ thuận với nhiệt độ tuyệt đối.</p>', 2)]],
+      note: 'Hỏi học sinh đại lượng nào có thể rút gọn trước khi bấm.' }
+  ] },
+  { numeral: 'III', title: 'Biến đổi và kiểm tra đơn vị', slides: [
+    { title: 'Từ 300 K lên 450 K', lead: 'Một lượng khí lí tưởng trong bình kín, cứng được đun từ 300 K lên 450 K. Áp suất thay đổi thế nào?', layout: '',
+      columns: [[block('<h2>Dữ kiện</h2><p>T₁ = 300 K<br>T₂ = 450 K<br>V₁ = V₂</p>')], [
+        block('<h2>Lời giải</h2>' + math(`${fraction('p₂','p₁')} = ${fraction('T₂','T₁')} = ${fraction('450','300')}`, 'Tỉ số áp suất bằng tỉ số nhiệt độ, bằng 450 chia 300'), 1),
+        block('<p><strong>Áp suất sau bằng 1,5 lần áp suất đầu.</strong></p>', 2)]],
+      note: 'Đây là ví dụ minh họa thêm cho hệ thức từ bài mẫu. Cho lớp tự tính trước khi mở lời giải.' }
+  ] },
+  { numeral: 'IV', title: 'Liên hệ với khối lượng riêng', slides: [
+    { title: 'Từ thể tích đến khối lượng riêng', lead: 'Cùng một khối lượng khí, thể tích tăng thì khối lượng riêng thay đổi thế nào?', layout: '',
+      columns: [[block(math(`ρ = ${fraction('m','V')}`, 'Khối lượng riêng bằng khối lượng chia thể tích'))], [block('<h2>Kết luận</h2><p>Khi khối lượng không đổi, khối lượng riêng tỉ lệ nghịch với thể tích.</p>', 1)]],
+      note: 'Hỏi nhanh: nếu thể tích tăng gấp đôi thì khối lượng riêng còn bao nhiêu?' }
+  ] },
+  { numeral: 'V', title: 'Ứng dụng và giới hạn', slides: [
+    { title: 'Trước khi dùng phương trình', lead: 'Kiểm tra điều kiện của bài toán.', layout: 'wide',
+      columns: [[block('<ul><li>Có đang xét cùng một lượng khí không?</li><li>Nhiệt độ đã đổi sang kelvin chưa?</li><li>Có thể coi khí là lí tưởng trong điều kiện đang xét không?</li></ul>', 1)]],
+      note: 'Cho học sinh tự nêu các điều kiện, rồi dùng danh sách để đối chiếu cuối bài.' }
+  ] }
+];
+
+const slides = sections.flatMap(section => section.slides.map((slide, index) => ({
+  ...slide, section, page: index + 1,
+  lastStep: Math.max(...slide.columns.flat().map(item => item.step))
+})));
+console.assert(slides.every(slide => Array.from({ length: slide.lastStep + 1 }, (_, i) => i)
+  .every(step => step === 0 || slide.columns.flat().some(item => item.step === step))), 'Các lượt hiện phải liên tiếp.');
+
+const byId = id => document.getElementById(id);
+const stage = byId('slide');
+const menu = byId('menu');
+const previous = byId('previous');
+const next = byId('next');
+let page = 0;
+let step = 0;
+
+const entries = slides.map((slide, index) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = `${slide.section.numeral} · ${slide.page}/${slide.section.slides.length} · ${slide.title}`;
+  button.addEventListener('click', () => {
+    menu.close();
+    go(index);
+  });
+  byId('entries').append(button);
+  return button;
+});
+
+function paint(animate = false) {
+  const slide = slides[page];
+  stage.querySelectorAll('[data-step]').forEach(element => {
+    const itemStep = Number(element.dataset.step);
+    element.toggleAttribute('data-hidden', itemStep > step);
+    element.classList.toggle('enter', animate && itemStep === step);
+  });
+  const location = `Mục ${slide.section.numeral} · Trang ${slide.page}/${slide.section.slides.length}`;
+  byId('position').textContent = location;
+  byId('announcement').textContent = `${location}, ${slide.title}, ${step} trên ${slide.lastStep} lượt hiện`;
+  previous.disabled = page === 0 && step === 0;
+  next.disabled = page === slides.length - 1 && step === slide.lastStep;
+  next.textContent = step < slide.lastStep ? 'Hiện tiếp →' : next.disabled ? 'Hết bài' : 'Trang sau →';
+}
+
+function go(index, showAll = false) {
+  page = index;
+  const slide = slides[page];
+  step = showAll ? slide.lastStep : 0;
+  stage.innerHTML = `<p class="chapter">${slide.section.numeral}. ${slide.section.title}</p>
+    <h1 id="title">${slide.title}</h1><p class="lead">${slide.lead}</p>
+    <div class="body ${slide.layout}">${slide.columns.map(column => `<div>${column.map(item =>
+      `<div class="block" data-step="${item.step}">${item.html}</div>`).join('')}</div>`).join('')}</div>`;
+  byId('notes').open = false;
+  byId('note').textContent = slide.note;
+  entries.forEach((entry, i) => i === page ? entry.setAttribute('aria-current', 'page') : entry.removeAttribute('aria-current'));
+  paint();
+  window.scrollTo(0, 0);
+}
+
+function forward() {
+  if (next.disabled) return;
+  if (step === slides[page].lastStep) go(page + 1);
+  else { step += 1; paint(true); }
+}
+
+function backward() {
+  if (previous.disabled) return;
+  if (step === 0) go(page - 1, true);
+  else { step -= 1; paint(); }
+}
+
+next.addEventListener('click', forward);
+previous.addEventListener('click', backward);
+byId('contents').addEventListener('click', () => { menu.showModal(); entries[page].focus(); });
+byId('theme').addEventListener('click', event => {
+  const light = document.documentElement.dataset.theme !== 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  event.currentTarget.textContent = light ? 'Nền tối' : 'Nền sáng';
+});
+const fullscreen = byId('fullscreen');
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    fullscreen.textContent = 'Toàn màn hình không khả dụng';
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.textContent = document.fullscreenElement ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+});
+document.addEventListener('keydown', event => {
+  if (event.repeat || menu.open || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === 'ArrowRight' || (event.code === 'Space' && !event.target.closest('button, summary'))) {
+    event.preventDefault();
+    forward();
+  }
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    backward();
+  }
+});
+go(0);
+</script>
+</html>

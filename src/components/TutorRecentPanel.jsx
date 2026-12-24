@@ -4,7 +4,7 @@ import { useAsync } from '../lib/useAsync.js'
 import { CtxCard } from './ContextPanel.jsx'
 import { timeAgo } from './NotificationBell.jsx'
 
-// Khối mặc định cột phải của gia sư: 3 mục vừa giao gần nhất (bài tập hoặc bài giảng), bấm để mở lại.
+// Khối mặc định cột phải của giáo viên: 3 mục vừa giao gần nhất (bài tập hoặc bài giảng), bấm để mở lại.
 // Gom theo bài (một bài giao cho nhiều học sinh = một dòng, kèm số học sinh). Không có gì vừa giao thì ẩn hẳn.
 const LIMIT = 40 // số dòng giao gần nhất lấy về để gom (đủ cho 3 bài khác nhau)
 
@@ -55,8 +55,8 @@ export default function TutorRecentPanel() {
       supabase.from('lesson_recipients').select('assigned_at, lesson:lessons(id, title, chapter:chapters(title))').eq('quiet', false).order('assigned_at', { ascending: false }).limit(LIMIT).then(unwrap),
     ])
     const items = [
-      ...group(a.filter((r) => r.assignment).map((r) => ({ ...r.assignment, assigned_at: r.assigned_at })), (id) => `/tutor/assignments/${id}`, 'Bài tập'),
-      ...group(l.filter((r) => r.lesson).map((r) => ({ ...r.lesson, assigned_at: r.assigned_at })), (id) => `/tutor/lessons/${id}`, 'Bài giảng'),
+      ...group(a.filter((r) => r.assignment).map((r) => ({ ...r.assignment, assigned_at: r.assigned_at })), (id) => `/teacher/assignments/${id}`, 'Bài tập'),
+      ...group(l.filter((r) => r.lesson).map((r) => ({ ...r.lesson, assigned_at: r.assigned_at })), (id) => `/teacher/lessons/${id}`, 'Bài giảng'),
     ]
     return items.sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 3)
   }, [])

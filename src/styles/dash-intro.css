@@ -1,4 +1,4 @@
-/* ===== Màn xuất hiện dashboard (Layout: .app.is-intro — 1 lần mỗi phiên / sau đăng nhập, ~1,6 giây gia sư / ~2,7 giây học sinh) =====
+/* ===== Màn xuất hiện dashboard (Layout: .app.is-intro — 1 lần mỗi phiên / sau đăng nhập, ~1,6 giây giáo viên / ~2,7 giây học sinh) =====
    Thứ tự: thanh bên trái → nội dung chính → (trang Học sinh: thẻ nhóm lần lượt, chữ rõ dần) → cột phải.
 
    Nguyên tắc cho mượt:
@@ -216,7 +216,7 @@
   animation: intro-focus 220ms ease-out both;
 }
 
-/* --- 2e. Tài khoản học sinh: chữ xuất hiện chậm và dịu hơn gia sư (khối nội dung + thẻ cột phải),
+/* --- 2e. Tài khoản học sinh: chữ xuất hiện chậm và dịu hơn giáo viên (khối nội dung + thẻ cột phải),
        cùng thứ tự; vẫn chỉ opacity + translate (không blur cả khối lớn cho máy học sinh mượt). --- */
 .app.is-student.is-intro .page-enter > * > * {
   animation:

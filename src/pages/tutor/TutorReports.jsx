@@ -179,7 +179,7 @@ function AssignmentGroup({ group, tab, onChanged }) {
     <div className="rp-assignment">
       <div className="rp-assignment-head">
         <Icon name="assignment" size={16} />
-        <Link to={`/tutor/assignments/${a.id}`} className="rp-assignment-title">
+        <Link to={`/teacher/assignments/${a.id}`} className="rp-assignment-title">
           {a.title}
         </Link>
         {a.is_exam && <span className="badge badge-new">Đề thi</span>}
@@ -248,7 +248,7 @@ function QuestionReport({ q, assignmentId, tab, onChanged }) {
         {q.reports.map((r) => (
           <li key={r.id}>
             <div className="rp-note-head">
-              <Link to={`/tutor/students/${r.student?.id}`}>{r.student?.full_name || 'Học sinh'}</Link>
+              <Link to={`/teacher/students/${r.student?.id}`}>{r.student?.full_name || 'Học sinh'}</Link>
               <span className="muted small">{formatDateTime(r.created_at)}</span>
               {r.status !== 'open' && (
                 <span className={`badge ${RESOLVED_BADGE[r.status]}`}>
@@ -267,7 +267,7 @@ function QuestionReport({ q, assignmentId, tab, onChanged }) {
         <button
           type="button"
           className="btn btn-small"
-          onClick={() => navigate(`/tutor/assignments/${assignmentId}/edit`, { state: { focusExercise: ex.id, returnTo: '/tutor/reports' } })}
+          onClick={() => navigate(`/teacher/assignments/${assignmentId}/edit`, { state: { focusExercise: ex.id, returnTo: '/teacher/reports' } })}
         >
           <Icon name="edit" size={15} />
           Sửa câu

@@ -79,13 +79,13 @@ export default function PandaDock() {
   const { profile } = useAuth()
   const { pathname } = useLocation()
   const studying = useStudying()
-  const shopPath = `/${profile.role === 'tutor' ? 'tutor' : 'student'}/shop`
+  const shopPath = `/${profile.role !== 'student' ? 'teacher' : 'student'}/shop`
   const { dock } = useSettings()
 
   if (studying || pathname.startsWith(shopPath)) return null
 
   return (
-    <aside className={`panda-dock${profile.role === 'tutor' ? ' is-tutor' : ''}`} aria-label="Panda Fashion Shop">
+    <aside className={`panda-dock${profile.role !== 'student' ? ' is-tutor' : ''}`} aria-label="Panda Fashion Shop">
       {dock && (
         <Link to={shopPath} className="panda-shop-icon" title="Panda Fashion Shop" aria-label="Mở Panda Fashion Shop">
           <ShopIcon />

@@ -79,18 +79,6 @@ export function confirmNoStudents(kind) {
   })
 }
 
-// Bỏ chọn học sinh đã nộp bài: bài nộp + điểm sẽ mất
-export function confirmDropSubmitted(count) {
-  return askConfirm({
-    title: `Bỏ ${count} học sinh đã nộp bài?`,
-    message: 'Bài nộp và điểm của các em sẽ bị xóa, không hoàn tác được.',
-    say: 'Các bạn này đã nộp bài rồi đó. Bỏ chọn là mất cả bài nộp lẫn điểm luôn!',
-    scene: 'delete',
-    confirmText: 'Vẫn bỏ',
-    danger: true,
-  })
-}
-
 export function notifyDeleted(kind) {
   notifyDone({ title: `Đã xóa ${kind}`, say: `Xong rồi! ${kind[0].toUpperCase()}${kind.slice(1)} đã được dọn sạch sẽ ✨`, scene: 'deleted' })
 }

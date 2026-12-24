@@ -1,5 +1,5 @@
 // @ts-nocheck — nợ kiểu: xóa dòng này rồi chạy npm run typecheck để sửa
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAsync } from '../lib/useAsync.js'
 import { lessonFileUrl } from '../lib/lessons.js'
@@ -26,8 +26,10 @@ export function splitLesson(md) {
   let section = null
   let inFence = false
   let marked = false
-  for (const line of (md || '').split('\n')) {
+  for (let line of (md || '').split('\n')) {
     if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
+    // Bài nhập trước đây lưu mục lục thành "1. 1. Tên mục": chỉ sửa lúc hiển thị, không đổi dữ liệu
+    if (!inFence) line = line.replace(/^(\s*(?:>\s*)?)(\d{1,2})\. \2\. /, '$1$2. ')
     if (!inFence && PAGE_MARK.test(line)) {
       marked = true
       page = { lead: [], sections: [] }
@@ -169,6 +171,18 @@ function LessonFile({ path }) {
   )
 }
 
+// Kiểu xem em đã tự chọn, nhớ trên máy này
+const MODE_KEY = 'lesson-view-mode'
+// Màn cỡ điện thoại (kể cả đang cầm ngang)
+const PHONE = '(max-width: 600px), (max-height: 500px) and (pointer: coarse)'
+function readMode() {
+  try {
+    return localStorage.getItem(MODE_KEY)
+  } catch {
+    return null
+  }
+}
+
 // Hiển thị một bài giảng: tiêu đề, các mục (mỗi mục một thẻ) hoặc từng trang, file đính kèm, video.
 // Chế độ xem và trang đang mở nằm trên URL (?xem=trang|ca-bai&trang=3) nên tải lại vẫn đúng chỗ.
 export default function LessonView({ lesson }) {
@@ -176,8 +190,10 @@ export default function LessonView({ lesson }) {
   const top = useRef(null)
   const { pages, marked } = splitLesson(lesson.content_md)
   const xem = params.get('xem')
-  // Bài có dấu phân trang mặc định xem theo trang; bài cũ mặc định xem cả bài như trước
-  const paged = pages.length > 1 && (xem ? xem === 'trang' : marked)
+  // Xét cỡ màn một lần lúc mở bài: xoay máy khi đang đọc không tự đổi kiểu xem
+  const [phone] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE).matches))
+  // Thứ tự: ?xem= → lựa chọn đã nhớ → mặc định (điện thoại: cả bài; máy tính: bài có dấu phân trang thì theo trang)
+  const paged = pages.length > 1 && (xem || readMode() || (marked && !phone ? 'trang' : 'ca-bai')) === 'trang'
   const page = Math.min(Math.max((Number(params.get('trang')) || 1) - 1, 0), Math.max(pages.length - 1, 0))
 
   function update(next) {
@@ -189,6 +205,16 @@ export default function LessonView({ lesson }) {
       },
       { replace: true }
     )
+  }
+
+  function toggleMode() {
+    const next = paged ? 'ca-bai' : 'trang'
+    try {
+      localStorage.setItem(MODE_KEY, next)
+    } catch {
+      // không lưu được thì chỉ đổi lần này
+    }
+    update({ xem: next, trang: null })
   }
 
   function goPage(i) {
@@ -208,7 +234,7 @@ export default function LessonView({ lesson }) {
             <button
               type="button"
               className="btn btn-small lesson-mode-btn"
-              onClick={() => update(paged ? { xem: 'ca-bai', trang: null } : { xem: 'trang', trang: null })}
+              onClick={toggleMode}
             >
               <Icon name={paged ? 'file' : 'book'} />
               {paged ? 'Xem cả bài' : 'Xem theo trang'}

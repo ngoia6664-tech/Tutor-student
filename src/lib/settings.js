@@ -22,6 +22,8 @@ export const DEFAULTS = {
   sunIntensity: 100, // 20–140 (%)
   cardOpacity: 92, // 72–100 (%)
   ceilingLamp: true, // bật / tắt đèn chao thả trần lớp học
+  // Khung giáo viên mới (Chặng 2): { [id tài khoản giáo viên]: true }. Mặc định rỗng = giao diện CŨ. Theo tài khoản, chỉ lưu trên máy này
+  teacherUi: /** @type {Record<string, boolean>} */ ({}),
 }
 
 // Preset hiệu năng: chỉ đụng tới các cài đặt hình ảnh, không đụng âm thanh
@@ -102,6 +104,10 @@ function clean(raw) {
   s.musicVolume = clampInt(raw.musicVolume, 0, 100, DEFAULTS.musicVolume)
   s.sunIntensity = clampInt(raw.sunIntensity, 20, 140, DEFAULTS.sunIntensity)
   s.cardOpacity = clampInt(raw.cardOpacity, 72, 100, DEFAULTS.cardOpacity)
+  s.teacherUi = {}
+  if (raw.teacherUi && typeof raw.teacherUi === 'object') {
+    for (const [id, on] of Object.entries(raw.teacherUi)) if (on === true) s.teacherUi[id] = true
+  }
   if (typeof raw.classroomWeather === 'string' && WEATHERS.includes(raw.classroomWeather)) {
     s.classroomWeather = raw.classroomWeather
   }
@@ -144,7 +150,18 @@ export function updateSettings(patch) {
 }
 
 export function resetSettings() {
-  updateSettings(DEFAULTS)
+  updateSettings({ ...DEFAULTS, teacherUi: settings.teacherUi }) // chọn khung giáo viên không phải "hiệu ứng": đặt lại không đổi nó
+}
+
+/** Tài khoản này đang dùng khung giáo viên mới? (mặc định: không) @param {{ teacherUi?: Record<string, boolean> }} s @param {string | undefined} userId */
+export const isTeacherUiNew = (s, userId) => !!userId && s.teacherUi?.[userId] === true
+
+/** Bật / tắt khung mới cho một tài khoản giáo viên (lưu localStorage, không đụng DB). @param {string} userId @param {boolean} on */
+export function setTeacherUiNew(userId, on) {
+  const next = { ...settings.teacherUi }
+  if (on) next[userId] = true
+  else delete next[userId]
+  updateSettings({ teacherUi: next })
 }
 
 export function useSettings() {

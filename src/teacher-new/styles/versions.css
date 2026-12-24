@@ -1,0 +1,32 @@
+.versions-viewport { max-width: 1120px; margin: 0 auto; }
+.ver-panel { padding: 18px 20px; }
+.ver-intro { margin: 0 0 14px; }
+.ver-empty { margin: 0; padding: 32px 12px; text-align: center; color: var(--muted); }
+.ver-card { padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-soft); overflow-wrap: anywhere; }
+.ver-card + .ver-card { margin-top: 12px; }
+.ver-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.ver-card h3 { flex: 1 1 14rem; margin: 0; font-size: 16px; }
+.ver-card p { margin: 6px 0 12px; font-size: 14px; }
+.ver-numbers { font-size: 14px; white-space: nowrap; }
+.ver-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.ver-choice { overflow-wrap: anywhere; }
+.ver-choice button:disabled { opacity: .55; cursor: not-allowed; }
+
+.rep-dialog.ver-compare { width: min(76rem, calc(100vw - 32px)); height: min(52rem, calc(100dvh - 32px)); overflow: hidden; background: var(--surface); border: 1px solid var(--border-strong); }
+.ver-compare-top { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-weight: 700; }
+.ver-compare-top label { margin: 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ver-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ver-row.is-changed { border-color: var(--warning-border); }
+.ver-row-tag { grid-column: 1 / -1; margin: 0; padding: 4px 14px; border-radius: 9px 9px 0 0; background: var(--warning-bg); color: var(--ink); font-size: 14px; font-weight: 700; }
+.ver-cell { min-width: 0; padding: 10px 14px; }
+.ver-cell + .ver-cell { border-inline-start: 1px solid var(--border); }
+.ver-cell > small { color: var(--muted); font-weight: 700; }
+.ver-cell h3 { margin: 0 0 6px; font-size: 1rem; }
+.ver-cell h3 span { color: var(--muted); font-size: .875rem; font-weight: 500; }
+.ver-compare-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px clamp(12px, 3vw, 28px); border-top: 1px solid var(--border); }
+@media (max-width: 700px) {
+  .rep-dialog.ver-compare { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .ver-row { grid-template-columns: minmax(0, 1fr); }
+  .ver-cell + .ver-cell { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .ver-compare .library-reader-body { padding-bottom: 16px; }
+}

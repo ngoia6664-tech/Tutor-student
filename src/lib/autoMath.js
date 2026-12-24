@@ -665,6 +665,11 @@ function findSpans(s) {
   let i = 0
   while (i < n) {
     const c = s[i]
+    // Đơn vị đứng riêng: không ghép chữ C/F với ký hiệu Hy Lạp theo sau.
+    if (s[i - 1] === '°' && (c === 'C' || c === 'F')) {
+      i++
+      continue
+    }
     // bỏ qua: không phải chỗ bắt đầu, đang giữa một từ, hoặc sau dấu gạch nối trong từ ghép / mã (cd5-ii-tn-1, I-âng)
     if (!canStart(c) || (i > 0 && isWord(s[i - 1])) || (i > 1 && s[i - 1] === '-' && isWord(s[i - 2]))) {
       i++

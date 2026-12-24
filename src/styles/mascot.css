@@ -651,6 +651,23 @@ body:has(.exam-timer-float) .mascot-restore {
   92%, 100% { transform: rotate(0); }
 }
 
+/* Điện thoại (rộng tới 600px, hoặc cầm ngang thấp có cảm ứng; khớp PHONE trong Mascot.jsx): gấu nhỏ, mờ khi đứng yên để không che chữ */
+@media (max-width: 600px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .mascot {
+    --size: 56px;
+    --walk: -60px; /* đúng nhịp pd-roll-sm: 60px / bán kính ~15px ≈ 235° */
+    right: 0.25rem;
+    bottom: 0.5rem;
+  }
+  .is-roll .pd-ball {
+    animation-name: pd-roll-sm;
+  }
+  .mascot:not(.is-act):not(:has(.mascot-speech, .mascot-board)) .mascot-stage:not(:active):not(:has(:focus-visible)),
+  .mascot-restore:not(:active):not(:focus-visible) {
+    opacity: 0.5;
+  }
+}
+
 /* Giận vì bị chọc dồn dập: nằm cuộn giả ngủ, phụng phịu */
 .mascot-sulk {
   position: absolute;

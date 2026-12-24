@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
 import { configError } from './lib/supabase.js'
 import ConfigError from './pages/ConfigError.jsx'
@@ -9,6 +9,7 @@ import { AuthProvider } from './contexts/AuthContext.jsx'
 import App from './App.jsx'
 import SpaceBackdrop from './components/SpaceBackdrop.jsx'
 import { installPressFx } from './lib/pressFx.js'
+import { isLibraryEditorFrame } from './lib/libraryEditorFrame'
 
 installPressFx()
 
@@ -32,15 +33,22 @@ const root = createRoot(document.getElementById('root'))
 if (configError) {
   root.render(<ConfigError message={configError} />)
 } else {
+  const embedded = isLibraryEditorFrame()
+  // Trình soạn có lịch sử riêng để nút Quay lại của trình duyệt không đổi route trong iframe.
+  const router = embedded && createMemoryRouter([{ path: '*', element: <App /> }], {
+    initialEntries: [location.pathname + location.search + location.hash],
+  })
   root.render(
     <StrictMode>
       <ErrorBoundary>
-        <SpaceBackdrop />
-        <BrowserRouter>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
-        </BrowserRouter>
+        {router ? <AuthProvider><RouterProvider router={router} /></AuthProvider> : <>
+          <SpaceBackdrop />
+          <BrowserRouter>
+            <AuthProvider>
+              <App />
+            </AuthProvider>
+          </BrowserRouter>
+        </>}
       </ErrorBoundary>
     </StrictMode>
   )

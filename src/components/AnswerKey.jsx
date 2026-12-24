@@ -5,7 +5,7 @@ import ExerciseBody, { KIND_LABEL } from './ExerciseBody.jsx'
 import { PartHeading } from './ExamParts.jsx'
 import { groupExercises, maxPoints, viNum } from '../lib/exam.js'
 
-// Bảng đáp án cho gia sư. Hai cách xem:
+// Bảng đáp án cho giáo viên. Hai cách xem:
 //  - "Bảng đáp án": gọn để dò nhanh (lưới trắc nghiệm, bảng Đ/S, đáp số trả lời ngắn, đáp án tự luận)
 //  - "Chi tiết từng câu": đề + đáp án + lời giải đầy đủ
 export default function AnswerKey({ exercises, isExam }) {
@@ -202,7 +202,7 @@ function KeyTable({ groups, isExam }) {
 
       {essays.length > 0 && (
         <section>
-          <h3 className="key-title">{isExam ? 'Tự luận (gia sư tự chấm)' : 'Tự luận'}</h3>
+          <h3 className="key-title">{isExam ? 'Tự luận (giáo viên tự chấm)' : 'Tự luận'}</h3>
           {essays.map((it) => (
             <div key={it.ex.id} className="key-essay">
               <div className="key-essay-head">

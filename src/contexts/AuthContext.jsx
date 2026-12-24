@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { errMsg } from '../lib/errors.js'
 import { setMusicChoice } from '../lib/spaceSound.js'
+import { clearNav } from '../lib/navMemory.js'
+import { clearSyncedDraftsOnSignOut } from '../lib/drafts.js'
 
 const AuthContext = createContext(null)
 
@@ -11,7 +13,7 @@ const PROFILE_KEY = 'profile-cache'
 function readCachedProfile() {
   try {
     const p = JSON.parse(localStorage.getItem(PROFILE_KEY))
-    return p?.id ? { userId: p.id, profile: p, error: null } : null
+    return p?.id && ['student', 'teacher', 'admin'].includes(p.role) ? { userId: p.id, profile: p, error: null } : null
   } catch {
     return null
   }
@@ -34,7 +36,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((_event, s) => {
-      if (!s) writeCachedProfile(null)
+      if (!s) {
+        writeCachedProfile(null)
+        clearNav()
+      }
       setSession(s ?? null)
     })
     return () => data.subscription.unsubscribe()
@@ -58,7 +63,7 @@ export function AuthProvider({ children }) {
         else if (!data)
           message =
             'Tài khoản này chưa có hồ sơ trong bảng profiles. Hãy chạy lại supabase/schema.sql (phần tạo hồ sơ cho tài khoản có sẵn) – xem README.'
-        else if (!['tutor', 'student'].includes(data.role)) message = `Vai trò không hợp lệ: ${data.role}`
+        else if (!['student', 'teacher', 'admin'].includes(data.role)) message = `Vai trò không hợp lệ: ${data.role}`
         // Lỗi mạng mà đang có hồ sơ đã lưu của đúng người này: giữ hồ sơ cũ, không chặn app
         if (error) return setProfileState((s) => (s.userId === userId && s.profile ? s : { userId, profile: null, error: message }))
         writeCachedProfile(message ? null : data)
@@ -80,9 +85,10 @@ export function AuthProvider({ children }) {
       setProfileState({ userId: null, profile: null, error: null })
       setReloadKey((k) => k + 1)
     },
-    signOut: () => {
+    signOut: async () => {
       // Phiên mới thì hỏi lại "Bật nhạc nền không?" khi mở kính viễn vọng
       setMusicChoice(null)
+      if (userId) await clearSyncedDraftsOnSignOut(userId)
       return supabase.auth.signOut()
     },
   }

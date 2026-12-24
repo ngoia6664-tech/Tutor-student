@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { homeOf } from '../../components/ProtectedRoute.jsx'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { usePandaShop } from '../../contexts/PandaShopContext.jsx'
 import { DEFAULT_OUTFIT_ID, OUTFITS } from '../../lib/outfits.js'
@@ -12,9 +13,9 @@ import PandaShowcase from '../../components/shop/PandaShowcase.jsx'
 import OutfitGrid from '../../components/shop/OutfitGrid.jsx'
 import StreakShield from '../../components/shop/StreakShield.jsx'
 
-// Panda Fashion Shop (/student/shop, gia sư /tutor/shop): header gọn + Xu/Sao dính đầu trang,
+// Panda Fashion Shop (/student/shop, giáo viên /teacher/shop): header gọn + Xu/Sao dính đầu trang,
 // phòng thử đồ (gấu lớn + hiệu ứng riêng), tab Cửa hàng / Tủ đồ, lưới thẻ tĩnh.
-// Mua / mặc đi qua adapter lib/pandaShop.js (máy chủ quyết định giá + số dư; gia sư mặc thử mọi bộ, không có ví).
+// Mua / mặc đi qua adapter lib/pandaShop.js (máy chủ quyết định giá + số dư; giáo viên mặc thử mọi bộ, không có ví).
 // Học sinh có thêm thẻ chuỗi Ôn tập + mua khiên (StreakShield).
 export default function StudentShop() {
   const { profile } = useAuth()
@@ -26,7 +27,7 @@ export default function StudentShop() {
   const hudRef = useRef(null)
   const showcaseRef = useRef(null)
   const top = useStickyTop(hudRef)
-  const isTutor = profile.role === 'tutor'
+  const isTutor = profile.role !== 'student'
 
   const previewId = picked || account?.equippedOutfitId || DEFAULT_OUTFIT_ID
   const preview = OUTFITS.find((o) => o.id === previewId) || OUTFITS[0]
@@ -60,12 +61,12 @@ export default function StudentShop() {
       </div>
 
       <header className="shop-head">
-        <Link to={isTutor ? '/tutor' : '/student'} className="small">
+        <Link to={homeOf(profile.role)} className="small">
           ← Quay lại học tập
         </Link>
         <h1>Panda Fashion Shop</h1>
         <p>Chọn đồ cho Giáo sư Gấu Trúc mặc thử. Bấm vào một bộ để xem gấu diện lên người.</p>
-        {isTutor && <span className="shop-access">♔ Gia sư: mặc thử mọi bộ</span>}
+        {isTutor && <span className="shop-access">♔ Giáo viên: mặc thử mọi bộ</span>}
       </header>
 
       <ErrorBox message={error} onRetry={reload} />

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useAsync } from '../../lib/useAsync.js'
+import { useCrumb } from '../../lib/crumbs.js'
 import { supabase } from '../../lib/supabase.js'
 import { fetchStudentReport, STATE_LABEL, STATE_TONE } from '../../lib/studentReport.js'
 import { fetchChapters } from '../../lib/chapters.js'
@@ -28,6 +30,7 @@ const matchFilter = (r, f) => f === 'all' || (f === 'pending' ? r.state === 'tod
 // Trang một học sinh: tổng quan, điểm từng bài, bài giảng đã giao
 export default function StudentDetail() {
   const { id } = useParams()
+  const isAdmin = useAuth().profile?.role === 'admin' // sửa chuỗi + hồ sơ (tên, lớp, môn): chỉ admin
   const [tab, setTab] = useState('assignments')
   const [filter, setFilter] = useState('all')
   const [editing, setEditing] = useState(false)
@@ -37,7 +40,7 @@ export default function StudentDetail() {
   const setChapter = (cid) => setParams(cid ? { chuong: cid } : {}, { replace: true })
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [report, chapters, study, streak] = await Promise.all([
+    const [report, chapters, streak, study] = await Promise.all([
       fetchStudentReport(id),
       fetchChapters(),
       fetchStreak(id).catch(() => null), // chưa chạy schema.sql / lỗi mạng: ẩn khối chuỗi, không chặn trang
@@ -46,13 +49,14 @@ export default function StudentDetail() {
     ])
     return { ...report, study, streak, chapterById: new Map(chapters.map((c) => [c.id, c])) }
   }, [id])
+  useCrumb(data?.student?.full_name) // tên học sinh cho dải đường đi của khung giáo viên mới
 
   if (loading && !data) return <Loading />
   if (error)
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <Link to="/tutor">← Về danh sách học sinh</Link>
+        <Link to="/teacher/students">← Về danh sách học sinh</Link>
       </div>
     )
 
@@ -66,7 +70,7 @@ export default function StudentDetail() {
 
   return (
     <div>
-      <Link to="/tutor" className="small">
+      <Link to="/teacher/students" className="small">
         ← Học sinh
       </Link>
       <div className="card student-head" style={{ marginTop: '0.5rem' }}>
@@ -85,7 +89,7 @@ export default function StudentDetail() {
             {studyChapter ? (
               <>
                 Đang học: {studyChapter.section && <>{studyChapter.section} › </>}
-                <Link to={`/tutor/library/${studyChapter.id}`}>
+                <Link to={`/teacher/library/${studyChapter.id}`}>
                   <b>{studyChapter.title}</b>
                 </Link>
                 {study.study_chapter_at && <span className="muted"> · cập nhật {formatDateTime(study.study_chapter_at)}</span>}
@@ -97,7 +101,7 @@ export default function StudentDetail() {
         </div>
         <button type="button" className="btn btn-small" onClick={() => setEditing((v) => !v)}>
           <Icon name="edit" />
-          Sửa
+          {isAdmin ? 'Sửa' : 'Nhóm'}
         </button>
       </div>
 
@@ -125,16 +129,16 @@ export default function StudentDetail() {
         <Stat label="Bài giảng" value={sum.lessons} note="đã giao" />
       </div>
 
-      {streak && <StreakEdit studentId={id} streak={streak} onSaved={reload} />}
+      {streak && isAdmin && <StreakEdit studentId={id} streak={streak} onSaved={reload} />}
 
       <ScoreChart
-        points={toPoints(assignments, { linkOf: (aid) => `/tutor/assignments/${aid}?hs=${id}`, chapterOf: (r) => chapterName(r.assignment.chapter_id) })}
+        points={toPoints(assignments, { linkOf: (aid) => `/teacher/assignments/${aid}?hs=${id}`, chapterOf: (r) => chapterName(r.assignment.chapter_id) })}
         voice="tutor"
         chapterById={chapterById}
         chapter={chapter}
         onChapter={setChapter}
-        chapterLink={(cid) => `/tutor/library/${cid}`}
-        backState={{ backTo: `/tutor/students/${id}${chapter ? `?chuong=${chapter}` : ''}`, backLabel: s.full_name || 'học sinh' }}
+        chapterLink={(cid) => `/teacher/library/${cid}`}
+        backState={{ backTo: `/teacher/students/${id}${chapter ? `?chuong=${chapter}` : ''}`, backLabel: s.full_name || 'học sinh' }}
       />
 
       <div className="tabs" style={{ margin: '0.5rem 0 1rem' }}>
@@ -197,7 +201,7 @@ export default function StudentDetail() {
         ) : (
           <div className="list">
             {lessons.map(({ lesson: l, assigned_at }) => (
-              <Link key={l.id} to={`/tutor/lessons/${l.id}`} className="list-item">
+              <Link key={l.id} to={`/teacher/lessons/${l.id}`} className="list-item">
                 <div className="list-item-title">{l.title}</div>
                 <div className="row small muted">
                   {chapterName(l.chapter_id) && <span>{chapterName(l.chapter_id)}</span>}
@@ -290,7 +294,7 @@ function AssignmentRow({ r, studentId, chapter }) {
   return (
     <tr>
       <td>
-        <Link to={`/tutor/assignments/${a.id}?hs=${studentId}`} className="student-link">
+        <Link to={`/teacher/assignments/${a.id}?hs=${studentId}`} className="student-link">
           <strong>{a.title}</strong>
         </Link>
         <div className="small muted" style={{ marginTop: '0.25rem' }}>

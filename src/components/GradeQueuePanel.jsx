@@ -8,7 +8,7 @@ import { timeAgo } from './NotificationBell.jsx'
 const LIMIT = 8
 const EVENTS = [SUBMISSIONS_CHANGED]
 
-// Cột phải trang Chấm bài (gia sư): mọi bài học sinh đã nộp mà chưa chấm (status 'done'), nộp sớm nhất lên trước
+// Cột phải trang Chấm bài (giáo viên): mọi bài học sinh đã nộp mà chưa chấm (status 'done'), nộp sớm nhất lên trước
 // để chấm theo thứ tự đến. Bấm một dòng mở thẳng bài của bạn đó ở trang chấm (?hs=). Thay khối mặc định (`replace`).
 export default function GradeQueuePanel() {
   const { data, loading, error, reload } = useAsync(async () => {
@@ -39,7 +39,7 @@ export default function GradeQueuePanel() {
           <ol className="ctx-feed ctx-queue">
             {data.rows.map((r) => (
               <li key={`${r.assignment.id}:${r.student_id}`}>
-                <Link to={`/tutor/assignments/${r.assignment.id}?hs=${r.student_id}`} className="ctx-feed-row">
+                <Link to={`/teacher/assignments/${r.assignment.id}?hs=${r.student_id}`} className="ctx-feed-row">
                   <span className="ctx-feed-main">
                     <b>{r.student?.full_name || 'Học sinh'}</b>
                     <span className="muted">{r.assignment.title}</span>

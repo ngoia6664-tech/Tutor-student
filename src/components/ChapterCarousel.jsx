@@ -6,8 +6,9 @@ import { splitTitle, subjectKind } from '../lib/chapterArt.js'
 import { useRemembered } from '../lib/navMemory.js'
 import ChapterArt from './ChapterArt.jsx'
 import Icon from './Icon.jsx'
+import { SharedBadge } from './Badges.jsx'
 
-// Chủ đề của một chương dạng băng chuyền (Thư viện gia sư + học sinh): chủ đề đang chọn to ở giữa, hai bên nhỏ và mờ.
+// Chủ đề của một chương dạng băng chuyền (Thư viện giáo viên + học sinh): chủ đề đang chọn to ở giữa, hai bên nhỏ và mờ.
 // Vuốt / mũi tên / phím ← → để lướt; "Tất cả chủ đề" mở lưới để nhảy thẳng, khỏi lướt từng chủ đề.
 // Bấm chủ đề bên cạnh: máy tính mở luôn, điện thoại chỉ đưa ra giữa (tránh mở nhầm khi đang vuốt).
 // Vị trí nhớ trong phiên theo chương: mở chủ đề rồi quay lại vẫn đứng đúng chủ đề đó.
@@ -42,19 +43,22 @@ const hiddenCount = (c) => hiddenOf(c.lessons) + hiddenOf(c.assignments)
 
 /**
  * @param {{
- *   chapters: { id: string, title: string, subject?: string | null, lessons?: unknown, assignments?: unknown }[],
+ *   chapters: { id: string, title: string, subject?: string | null, lessons?: unknown, assignments?: unknown, owner_id?: string | null, session_label?: string | null }[],
  *   memoKey: string,
  *   count: (v: unknown) => number,
  *   onEdit?: (c: any) => void,
  *   onDelete?: (c: any) => void,
+ *   canEdit?: (c: any) => boolean,
  *   toUrl?: (id: string) => string,
  *   actions?: (c: any) => import('react').ReactNode,
  * }} props
- * toUrl: link mở chủ đề (mặc định chapterUrl của gia sư); actions: nút thay cho Sửa / Xóa (học sinh)
+ * toUrl: link mở chủ đề (mặc định chapterUrl của giáo viên); actions: nút thay cho Sửa / Xóa (học sinh)
+ * canEdit: false → thẻ hiện nhãn "Kho chung" thay cho Sửa / Xóa (chủ đề của mình được khóa trỏ tới: không nhãn, sửa ở chính chủ đề)
+ * session_label: nhãn buổi của chủ đề trong khóa riêng ("Buổi 3 · 12/11"), hiện dưới tên
  */
-export default function ChapterCarousel({ chapters, memoKey, count, onEdit, onDelete, toUrl = chapterUrl, actions }) {
+export default function ChapterCarousel({ chapters, memoKey, count, onEdit, onDelete, canEdit, toUrl = chapterUrl, actions }) {
   const navigate = useNavigate()
-  const recent = useMemo(() => recentIds(), [chapters]) // nhãn "Mới" chỉ cho gia sư (học sinh có `actions`)
+  const recent = useMemo(() => recentIds(), [chapters]) // nhãn "Mới" chỉ cho giáo viên (học sinh có `actions`)
   const trackRef = useRef(/** @type {HTMLDivElement | null} */ (null))
   const frame = useRef(0)
   const [saved, setSaved] = useRemembered(`ccar:${memoKey}`, 0, (/** @type {unknown} */ v) => Number.isInteger(v))
@@ -128,6 +132,7 @@ export default function ChapterCarousel({ chapters, memoKey, count, onEdit, onDe
                 <Link className="ccar-title" to={toUrl(c.id)} tabIndex={center ? undefined : -1}>
                   {name}
                 </Link>
+                {c.session_label && <span className="ccar-session">{c.session_label}</span>}
                 {!actions && recent.has(c.id) && <span className="ccar-new">Mới</span>}
                 <div className="ccar-stats">
                   <span>
@@ -152,6 +157,8 @@ export default function ChapterCarousel({ chapters, memoKey, count, onEdit, onDe
                   </Link>
                   {actions ? (
                     actions(c)
+                  ) : canEdit && !canEdit(c) ? (
+                    !c.owner_id && <SharedBadge />
                   ) : (
                     <>
                       <button type="button" className="btn btn-small" onClick={() => onEdit?.(c)}>

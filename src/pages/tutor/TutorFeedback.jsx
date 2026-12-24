@@ -23,7 +23,7 @@ const pageLabel = (p) => (p ? PAGES.find(([re]) => re.test(p))?.[1] || p : null)
 
 const missingTable = (msg) => /feedback/.test(String(msg)) && /(does not exist|schema cache|not find)/i.test(String(msg))
 
-// Góp ý (gia sư): mọi góp ý học sinh gửi, mới nhất lên trước; góp ý chưa xem được tô nổi.
+// Góp ý (giáo viên): mọi góp ý học sinh gửi, mới nhất lên trước; góp ý chưa xem được tô nổi.
 export default function TutorFeedback() {
   const [tab, setTab] = useState('new')
   const [kind, setKind] = useState('')

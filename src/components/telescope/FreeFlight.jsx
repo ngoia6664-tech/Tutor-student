@@ -33,7 +33,7 @@ export default function FreeFlight({ placeId, placeName, color, panda, music, on
   const [dashOpen, setDashOpen] = useState(() => !window.matchMedia(PHONE).matches) // điện thoại: đồng hồ thu gọn ở góc
   const [stick, setStick] = useState(null) // { x, y, kx, ky } vị trí núm trên màn hình
   const [end, setEnd] = useState(null) // { reason, name }
-  const [coinInfo, setCoinInfo] = useState(null) // { total, got } — null: đang tải / gia sư
+  const [coinInfo, setCoinInfo] = useState(null) // { total, got } — null: đang tải / giáo viên
   const exitRef = useRef(onExit)
   exitRef.current = onExit
   const setSpeed = (v) => {
@@ -194,7 +194,7 @@ export default function FreeFlight({ placeId, placeName, color, panda, music, on
     }
     raf = requestAnimationFrame(frame)
 
-    // Xu chưa nhặt của hệ này (gia sư / lỗi mạng: không có Xu, vẫn bay bình thường)
+    // Xu chưa nhặt của hệ này (giáo viên / lỗi mạng: không có Xu, vẫn bay bình thường)
     let alive = true
     if (hasFlightCoins(placeId))
         fetchFlightCoins(placeId)

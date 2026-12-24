@@ -1,4 +1,4 @@
-/* Biểu đồ học tập (components/ScoreChart.jsx): Kết quả của học sinh + trang một học sinh của gia sư */
+/* Biểu đồ học tập (components/ScoreChart.jsx): Kết quả của học sinh + trang một học sinh của giáo viên */
 .score-chart {
   display: flex;
   flex-direction: column;
@@ -179,7 +179,7 @@
   }
 }
 
-/* Điểm theo chủ đề (trang gia sư) */
+/* Điểm theo chủ đề (trang giáo viên) */
 .chapter-scores {
   display: flex;
   flex-direction: column;

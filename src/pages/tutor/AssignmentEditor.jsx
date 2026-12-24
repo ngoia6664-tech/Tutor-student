@@ -1,10 +1,11 @@
 // @ts-nocheck — nợ kiểu: xóa dòng này rồi chạy npm run typecheck để sửa
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
 import { errMsg } from '../../lib/errors.js'
 import { fetchAssignmentFull, toExercisePayload } from '../../lib/assignments.js'
+import { missingExamFallback } from '../../lib/examApi.js'
 import { tempKey } from '../../lib/students.js'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
@@ -14,14 +15,18 @@ import { KIND_LABEL } from '../../components/ExerciseBody.jsx'
 import ChapterSelect from '../../components/ChapterSelect.jsx'
 import LessonSelect from '../../components/LessonSelect.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
-import { fetchChapters } from '../../lib/chapters.js'
+import { canEditOwned, fetchChapters } from '../../lib/chapters.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
+import { SharedNotice } from '../../components/Badges.jsx'
+import { OldVersionNotice, VersionBanner, fetchVersionInfo } from '../../components/VersionBanner.jsx'
 import Icon from '../../components/Icon.jsx'
-import { confirmDropSubmitted, confirmNoStudents } from '../../lib/dialog.js'
+import { confirmNoStudents } from '../../lib/dialog.js'
 import Markdown from '../../components/Markdown.jsx'
 import { packImages, unpackImages } from '../../lib/svg.js'
-import { EXAM_MINUTES, EXAM_PARTS, examStructure, questionLabels, viNum } from '../../lib/exam.js'
+import { EXAM_MINUTES, EXAM_PARTS, examStructure, fillByKind, fillScores, parseMaxScores, questionLabels, viNum } from '../../lib/exam.js'
 import { ExamTimer } from '../../components/ExamParts.jsx'
 import ListLink from '../../components/ListLink.jsx'
+import { libraryEditorSaved, libraryEditorUrl } from '../../lib/libraryEditorFrame'
 
 const letter = (i) => String.fromCharCode(65 + i) // A, B, C...
 const blankId = (i) => String.fromCharCode(97 + i) // a, b, c...
@@ -46,6 +51,7 @@ function toFormExercise(e) {
     blanks: [{ statement: '', answer: '' }],
     tf: ['a', 'b', 'c', 'd'].map(() => ({ statement: '', answer: null })),
     shortAnswer: '',
+    maxScore: e.max_score == null ? '' : viNum(e.max_score), // trống = chia đều
   }
   // Câu mới (chưa có options) giữ khung trống mặc định: 4 phương án / 4 ý
   if (kind === 'mcq' && e.options?.length) {
@@ -127,24 +133,42 @@ function checkExercise(ex, n) {
   return null
 }
 
-// Trang soạn / sửa bài tập. Dùng cho: /tutor/assignments/new, /tutor/assignments/:id/edit,
+// Trang soạn / sửa bài tập. Dùng cho: /teacher/assignments/new, /teacher/assignments/:id/edit,
 // và bản nháp từ "Dán JSON" (truyền qua location.state.draft).
 export default function AssignmentEditor() {
   const { id } = useParams()
+  const { profile } = useAuth()
   const location = useLocation()
+  const embedded = useOutletContext() === true
+  const options = new URLSearchParams(embedded ? location.search : '')
   const draft = location.state?.draft
-  const presetChapter = location.state?.chapterId || ''
+  const presetChapter = location.state?.chapterId || options.get('chapter') || ''
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [lessons, chapters, full] = await Promise.all([
-      supabase.from('lessons').select('id, title, chapter_id').order('created_at', { ascending: false }).then(unwrap),
+    const [lessons, all, full, version, canScore, scoreLock, editLock] = await Promise.all([
+      supabase.from('lessons').select('id, title, chapter_id').is('superseded_at', null).order('created_at', { ascending: false }).then(unwrap),
       fetchChapters(),
       id ? fetchAssignmentFull(id) : null,
+      fetchVersionInfo('assignment', id),
+      // 42703: máy chủ chưa có cột max_score → ẩn ô điểm, tránh lưu mà mất điểm
+      supabase.from('exercises').select('max_score').limit(1).then(({ error }) => error?.code !== '42703'),
+      id ? supabase.rpc('question_scores_lock', { p_assignment_id: id }).then(unwrap).then(undefined, missingExamFallback(null)) : null,
+      id ? supabase.rpc('assignment_edit_lock', { p_assignment_id: id }).then(unwrap).then(undefined, missingExamFallback(null)) : null,
     ])
+    const chapters = all.filter((c) => canEditOwned(c, profile)) // chỉ xếp bài vào chủ đề trong kho mình
+    if (full?.assignment && !canEditOwned(full.assignment, profile)) return { locked: true }
+    if (version?.superseded) return { oldVersion: version }
     if (full) {
       return {
         lessons,
         chapters,
+        version,
+        canScore,
+        scoreLock: version?.will_version ? null : scoreLock, // phát hành bản mới thì đặt lại điểm được
+        // Đã có em bắt đầu làm: khóa câu hỏi và gửi lại đúng đề đang lưu (form ghi lại answer_md nên không gửi từ form)
+        lockReason: (editLock?.locked && editLock.reason) || null,
+        savedExercises: full.exercises.map((e) => toExercisePayload({ ...e, max_score: undefined })),
+        graded: full.recipients.some((r) => r.status === 'checked' && r.score !== null),
         initial: {
           id,
           chapter_id: full.assignment.chapter_id || '',
@@ -156,7 +180,7 @@ export default function AssignmentEditor() {
           due_date: full.assignment.due_date || '',
           lesson_id: full.assignment.lesson_id || '',
           exercises: full.exercises.map(toFormExercise),
-          student_ids: full.recipients.filter((r) => !r.from_course).map((r) => r.student_id),
+          student_ids: full.recipients.filter((r) => !r.from_course && r.assigned_by?.includes(profile.id)).map((r) => r.student_id), // chỉ học sinh mình giao
         },
         // Học sinh đã nộp: cảnh báo nếu bị bỏ chọn
         submittedIds: full.recipients.filter((r) => !r.from_course && r.status !== 'todo').map((r) => r.student_id),
@@ -165,13 +189,14 @@ export default function AssignmentEditor() {
     return {
       lessons,
       chapters,
+      canScore,
       initial: {
         id: null,
-        chapter_id: presetChapter,
+        chapter_id: !embedded || chapters.some((c) => c.id === presetChapter) ? presetChapter : '',
         title: draft?.title || '',
         type: draft?.type || 'homework',
-        is_exam: !!draft?.is_exam,
-        // Đề thi mới mặc định tính giờ 50 phút; gia sư tắt hoặc đổi số phút được
+        is_exam: !!draft?.is_exam || options.get('exam') === '1',
+        // Đề thi mới mặc định tính giờ 50 phút; giáo viên tắt hoặc đổi số phút được
         timed: draft?.time_limit_minutes !== null,
         time_limit: String(draft?.time_limit_minutes || EXAM_MINUTES),
         due_date: draft?.due_date || '',
@@ -188,14 +213,19 @@ export default function AssignmentEditor() {
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <ListLink to="/tutor/assignments">← Về danh sách bài tập</ListLink>
+        {!embedded && <ListLink to="/teacher/assignments">← Về danh sách bài tập</ListLink>}
       </div>
     )
 
+  if (data.locked)
+    return <SharedNotice what="Bài tập" viewTo={embedded ? undefined : `/teacher/assignments/${id}`} backTo={embedded ? undefined : '/teacher/assignments'} backLabel="← Danh sách bài tập" />
+  if (data.oldVersion)
+    return <OldVersionNotice info={data.oldVersion} editTo={embedded ? libraryEditorUrl('assignment', { id: data.oldVersion.current_id }) : `/teacher/assignments/${data.oldVersion.current_id}/edit`} backTo={embedded ? undefined : '/teacher/assignments'} />
   return (
     <AssignmentForm
       key={id || 'new'}
       {...data}
+      embedded={embedded}
       fromImport={!!draft && !id}
       focusId={location.state?.focusExercise || null}
       returnTo={location.state?.returnTo || null}
@@ -204,9 +234,11 @@ export default function AssignmentEditor() {
 }
 
 // focusId: câu cần sửa (mở từ trang Báo lỗi đề) → cuộn tới và tô sáng; lưu xong quay về returnTo
-function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, focusId, returnTo }) {
+function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, focusId, returnTo, embedded, version = null, canScore, scoreLock = null, graded = false, lockReason = null, savedExercises = [] }) {
   const navigate = useNavigate()
   const [form, setForm] = useState(initial)
+  const [changeNote, setChangeNote] = useState('')
+  const publish = !!version?.will_version
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const isEdit = !!initial.id
@@ -233,6 +265,16 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
     []
   )
   const removeEx = useCallback((index) => setForm((f) => ({ ...f, exercises: f.exercises.filter((_, i) => i !== index) })), [])
+  const [kindScores, setKindScores] = useState({})
+  const scoring = canScore && !form.is_exam
+  const scoreTexts = form.exercises.map((e) => e.maxScore)
+  const points = parseMaxScores(scoreTexts)
+  const kinds = [...new Set(form.exercises.map((e) => e.kind))]
+  const equalScore = !scoring ? null : points.scores ? '' : viNum(10 / form.exercises.length)
+  function applyScores({ scores, error }) {
+    setError(error)
+    if (scores) set('exercises', form.exercises.map((e, i) => ({ ...e, maxScore: viNum(scores[i]) })))
+  }
   const labels = useMemo(
     () =>
       questionLabels(
@@ -244,20 +286,24 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
 
   async function save(e) {
     e.preventDefault()
+    if (embedded && saving) return
     setError(null)
 
     if (!form.title.trim()) return setError('Hãy nhập tiêu đề bài tập.')
     if (!form.exercises.length) return setError('Bài tập cần ít nhất 1 câu hỏi.')
-    for (let i = 0; i < form.exercises.length; i++) {
+    for (let i = 0; !lockReason && i < form.exercises.length; i++) {
       const msg = checkExercise(form.exercises[i], i + 1)
       if (msg) return setError(msg)
     }
+    if (scoring && !scoreLock && points.error) return setError(points.error)
     const minutes = parseInt(form.time_limit, 10)
     if (form.is_exam && form.timed && !(minutes >= 1 && minutes <= 600)) return setError('Thời gian làm bài phải từ 1 đến 600 phút.')
-    if (!form.student_ids.length && !(await confirmNoStudents('bài tập'))) return
-
-    const removedSubmitted = submittedIds.filter((sid) => !form.student_ids.includes(sid))
-    if (removedSubmitted.length && !(await confirmDropSubmitted(removedSubmitted.length))) return
+    if (publish && !changeNote.trim()) return setError('Hãy ghi chú thay đổi của bản mới.')
+    if (embedded) setSaving(true)
+    if (!publish && !form.student_ids.length && !(await confirmNoStudents('bài tập'))) {
+      if (embedded) setSaving(false)
+      return
+    }
 
     setSaving(true)
     try {
@@ -270,11 +316,16 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
         due_date: form.due_date || null,
         lesson_id: form.lesson_id || null,
         chapter_id: form.chapter_id || null,
-        exercises: form.exercises.map(fromFormExercise),
+        exercises: lockReason ? savedExercises : form.exercises.map((ex, i) => ({
+          ...fromFormExercise(ex),
+          ...(scoring && !scoreLock && { max_score: points.scores ? points.scores[i] : null }),
+        })),
         student_ids: form.student_ids,
+        change_note: publish ? changeNote.trim() : null,
       }
       const newId = unwrap(await supabase.rpc('save_assignment', { p: payload }))
-      navigate(returnTo || `/tutor/assignments/${newId}`, { replace: true })
+      if (embedded) libraryEditorSaved(newId)
+      else navigate(returnTo || `/teacher/assignments/${newId}`, { replace: true })
     } catch (err) {
       setError(errMsg(err))
       setSaving(false)
@@ -282,24 +333,31 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
   }
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} inert={embedded && saving ? true : undefined}
+      data-library-editor-state={embedded ? (saving ? 'saving' : form !== initial || changeNote ? 'dirty' : 'clean') : undefined}>
       <div className="page-head">
         <h1>
           <span className="title-icon"><Icon name="assignment" /></span>{isEdit ? 'Sửa bài tập' : 'Soạn bài tập'}
         </h1>
-        <ListLink to="/tutor/assignments">← Danh sách</ListLink>
+        {!embedded && <ListLink to="/teacher/assignments">← Danh sách</ListLink>}
       </div>
 
-      {focusId && returnTo && (
+      {focusId && returnTo && !lockReason && (
         <div className="alert alert-warn">
           Đang sửa câu bị học sinh báo lỗi (tô viền đỏ bên dưới). Lưu xong sẽ quay về trang Báo lỗi đề để bạn đánh dấu đã sửa.
         </div>
       )}
       {fromImport && <div className="alert alert-info">Đã nạp nội dung từ JSON. Kiểm tra lại, chọn học sinh nhận rồi bấm Lưu.</div>}
-      {isEdit && submittedIds.length > 0 && (
+      <VersionBanner info={version} kind="assignment" note={changeNote} onNote={setChangeNote} compareInNewTab={embedded} />
+      {lockReason ? (
+        <div className="alert alert-warn">
+          {lockReason} Câu có lỗi được học sinh báo thì sửa ở trang Báo lỗi đề của giao diện mới; muốn đổi đề nhiều thì tạo bài mới.
+        </div>
+      ) : isEdit && !publish && submittedIds.length > 0 && (
         <div className="alert alert-info">
           Đã có {submittedIds.length} học sinh nộp bài. Câu trả lời của các em được giữ; nếu bạn sửa đáp án trắc nghiệm hoặc điền khuyết, bài đã nộp sẽ
-          được chấm lại theo đáp án mới. Xóa câu nào thì câu trả lời của câu đó cũng bị xóa.
+          được chấm lại theo đáp án mới. Câu đã có em trả lời thì không bỏ được và không đổi được loại câu (khi Lưu sẽ báo); muốn đổi đề
+          nhiều thì tạo bài mới.
         </div>
       )}
 
@@ -308,7 +366,7 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
           <span>Tiêu đề *</span>
           <input type="text" value={form.title} onChange={(e) => set('title', e.target.value)} required />
         </label>
-        <ChapterSelect chapters={chapters} value={form.chapter_id} onChange={(v) => set('chapter_id', v)} />
+        <ChapterSelect chapters={chapters} value={form.chapter_id} onChange={(v) => set('chapter_id', v)} showLibraryLink={!embedded} />
         <div className="grid-2">
           <div className="field">
             <span>Loại</span>
@@ -330,13 +388,44 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
         <LessonSelect lessons={lessons} chapters={chapters} value={form.lesson_id} onChange={(v) => set('lesson_id', v)} emptyLabel="— Không —" focusChapterId={form.chapter_id} />
       </div>
 
-      <ExamToggle form={form} onChange={(v) => set('is_exam', v)} onSet={set} />
+      <ExamToggle form={form} onChange={(v) => set('is_exam', v)} onSet={set} locked={!!lockReason} />
 
       <h2>Câu hỏi ({form.exercises.length})</h2>
       <p className="muted small">
         Viết Markdown, công thức đặt trong <code>$...$</code> hoặc <code>$$...$$</code>. Trắc nghiệm và điền khuyết được chấm tự động khi học sinh nộp.
         Đáp án và phương pháp chỉ hiện cho học sinh sau khi nộp.
       </p>
+      {scoring && (
+        <div className="row" style={{ marginBottom: '0.75rem' }}>
+          <span className={points.error && !scoreLock ? 'badge badge-warn' : 'badge badge-ok'}>Tổng điểm: {viNum(points.total)}/10</span>
+          {!scoreLock && (
+            <>
+              <button type="button" className="btn btn-small" onClick={() => applyScores(fillScores(scoreTexts.map(() => '')))}>Chia đều</button>
+              <button type="button" className="btn btn-small" disabled={!points.scores?.includes(null)} onClick={() => applyScores(fillScores(scoreTexts))}>
+                Chia phần còn lại
+              </button>
+              {kinds.length > 1 && kinds.map((kind) => (
+                <label key={kind} className="row">
+                  <span className="small">{KIND_LABEL[kind]}</span>
+                  <input type="text" inputMode="decimal" style={{ width: '5rem' }} value={kindScores[kind] ?? ''} placeholder="còn lại"
+                    onChange={(e) => setKindScores({ ...kindScores, [kind]: e.target.value })} aria-label={`Điểm mỗi câu ${KIND_LABEL[kind]}`} />
+                </label>
+              ))}
+              {kinds.length > 1 && (
+                <button type="button" className="btn btn-small" disabled={!kinds.some((kind) => kindScores[kind]?.trim())}
+                  onClick={() => applyScores(fillByKind(form.exercises.map((e) => e.kind), kindScores))}>
+                  Đặt theo loại câu
+                </button>
+              )}
+            </>
+          )}
+          <span className="muted small" role="status">
+            {scoreLock || points.error || (points.scores ? '' : `Đang chia đều, mỗi câu ${equalScore} điểm.`)}
+            {graded && ' Bài đã có em được chấm: điểm đã chấm giữ nguyên.'}
+          </span>
+        </div>
+      )}
+      <fieldset className="exam-fieldset" style={{ border: 0, padding: 0 }} disabled={!!lockReason}>
       {form.exercises.map((ex, i) => (
         <ExerciseEditCard
           key={ex.key}
@@ -346,6 +435,8 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
           only={form.exercises.length === 1}
           part={form.is_exam && labels[ex.key]?.includes('.') ? labels[ex.key] : null}
           focused={!!ex.id && ex.id === focusId}
+          equalScore={equalScore}
+          scoreLocked={!!scoreLock}
           onUpdate={updateEx}
           onMove={moveEx}
           onRemove={removeEx}
@@ -366,6 +457,7 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
           Thêm câu hỏi
         </button>
       )}
+      </fieldset>
 
       <div className="card" style={{ marginTop: '1rem' }}>
         <h2>Học sinh nhận bài</h2>
@@ -376,7 +468,7 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
         <ErrorBox message={error} />
         <button type="submit" className="btn btn-primary btn-big" disabled={saving}>
           <Icon name="save" />
-          {saving ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Lưu và giao bài'}
+          {saving ? 'Đang lưu...' : publish ? 'Phát hành bản mới' : isEdit ? 'Lưu thay đổi' : 'Lưu và giao bài'}
         </button>
       </div>
     </form>
@@ -384,7 +476,7 @@ function AssignmentForm({ initial, lessons, chapters, submittedIds, fromImport, 
 }
 
 // Thẻ soạn một câu. memo: gõ tiêu đề / đổi giờ thi / sửa câu khác không vẽ lại câu này
-const ExerciseEditCard = memo(function ExerciseEditCard({ ex, i, last, only, part, focused, onUpdate, onMove, onRemove }) {
+const ExerciseEditCard = memo(function ExerciseEditCard({ ex, i, last, only, part, focused, equalScore, scoreLocked, onUpdate, onMove, onRemove }) {
   const update = (patch) => onUpdate(i, patch)
   return (
     <div id={ex.id ? `ex-${ex.id}` : undefined} className={focused ? 'exercise-edit exercise-focus' : 'exercise-edit'}>
@@ -402,6 +494,13 @@ const ExerciseEditCard = memo(function ExerciseEditCard({ ex, i, last, only, par
             ariaLabel={`Loại câu ${i + 1}`}
             className="ex-kind-select"
           />
+          {equalScore !== null && (
+            <label className="row">
+              <span className="small">Điểm</span>
+              <input type="text" inputMode="decimal" style={{ width: '5rem' }} value={ex.maxScore} placeholder={equalScore} disabled={scoreLocked}
+                onChange={(e) => update({ maxScore: e.target.value })} aria-label={`Điểm câu ${i + 1}`} />
+            </label>
+          )}
         </div>
         <div className="row">
           <button type="button" className="btn btn-small" onClick={() => onMove(i, -1)} disabled={i === 0} aria-label="Lên">
@@ -518,12 +617,12 @@ function BlankEditor({ ex, onChange }) {
 }
 
 // Bật / tắt chế độ đề thi + cấu trúc đề so với chuẩn THPT 18 – 4 – 6
-function ExamToggle({ form, onChange, onSet }) {
+function ExamToggle({ form, onChange, onSet, locked }) {
   const st = examStructure(form.exercises)
   return (
     <div className={form.is_exam ? 'card exam-toggle on' : 'card exam-toggle'}>
       <label className="exam-switch">
-        <input type="checkbox" checked={form.is_exam} onChange={(e) => onChange(e.target.checked)} />
+        <input type="checkbox" checked={form.is_exam} disabled={locked} onChange={(e) => onChange(e.target.checked)} />
         <span>
           <strong>Đây là đề thi</strong> – chấm theo thang điểm THPT
         </span>

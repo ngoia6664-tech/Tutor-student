@@ -1,0 +1,624 @@
+/* Màn soạn bài tập / đề thi: 3 cột (danh sách phần, câu đang soạn, Học sinh thấy).
+   Dùng biến màu palette.css (sáng + tối), không dùng backdrop-filter. */
+
+.rep-dialog.aed-dialog {
+  width: calc(100vw - 24px);
+  height: calc(100dvh - 24px);
+  max-width: none;
+  max-height: none;
+}
+
+.modal-card.aed {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 12px 16px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.aed [hidden] { display: none !important; }
+.aed * { box-sizing: border-box; }
+.aed :is(input, textarea, select) { min-width: 0; color: var(--ink); background: var(--surface); }
+.aed .btn-sm { min-height: 34px; height: auto; }
+.aed :disabled { cursor: not-allowed; }
+.aed :is(textarea, input, select):disabled { background: var(--surface-soft); color: var(--muted); }
+.aed-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* Đầu trang + tên bài + trạng thái nháp */
+.aed-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.aed-head h2 { margin: 0; font-size: 18px; white-space: nowrap; }
+.aed-title {
+  flex: 1;
+  max-width: 560px;
+  min-width: 120px;
+  display: block;
+}
+.aed-title input {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.aed-state {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 225px;
+  text-align: right;
+  line-height: 1.35;
+}
+.aed-discard-draft { font-size: 12px; white-space: nowrap; }
+
+/* Thanh tab Câu hỏi | Thông tin bài */
+.aed-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.aed-tabs > button[role="tab"] {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 14px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aed-tabs > button[role="tab"]:hover { background: var(--surface2); }
+.aed-tabs > button[role="tab"][aria-selected="true"] {
+  background: var(--green);
+  color: var(--on-green);
+}
+.aed-tabs > span { margin-left: auto; font-size: 12px; }
+.aed-tabs .aed-mobile-preview { display: none; }
+
+/* Thông báo và gom lỗi */
+.aed > .rep-error,
+.aed > .aed-note { margin: 0; flex-shrink: 0; }
+.aed-note {
+  font-size: 12.5px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.aed-locked { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.aed-errors {
+  padding: 7px 10px;
+  border: 1px solid var(--danger-border, var(--danger));
+  border-radius: 8px;
+  background: var(--danger-bg, var(--surface-soft));
+  color: var(--danger);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.aed-errors > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  max-height: 68px;
+  overflow: auto;
+  margin-top: 2px;
+}
+.aed-errors button {
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  text-align: left;
+  padding: 3px 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.aed-field-error {
+  display: block;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.aed [aria-invalid="true"] {
+  border-color: var(--danger) !important;
+  outline-color: var(--danger);
+}
+
+/* Lưới 3 cột: 270px danh sách + cột soạn + 380px Học sinh thấy */
+.aed-main {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr) 380px;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+.aed-main.is-collapsed {
+  grid-template-columns: 270px minmax(0, 1fr) 44px;
+}
+
+/* Cột trái: danh sách phần & điểm */
+.aed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 6px;
+}
+.aed-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.aed-list-head small { color: var(--muted); }
+.aed-items {
+  flex: 1;
+  min-height: 40px;
+  overflow: auto;
+  padding-right: 4px;
+}
+.aed-section {
+  padding-bottom: 7px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.aed-section:last-child { border-bottom: 0; margin-bottom: 0; }
+.aed-section-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 0;
+  text-align: left;
+  min-height: 24px;
+  cursor: pointer;
+}
+.aed-section-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aed-section-title small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.aed-section-score {
+  margin: 2px 0 5px;
+  font-size: 11px;
+}
+.aed-section-score-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.aed-section-score label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+.aed-section-score input {
+  width: 54px;
+  min-height: 26px;
+  padding: 2px 4px;
+  text-align: center;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.aed-section-sum {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.aed-section-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.aed-section-meta small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.aed-reset-pt {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.aed-reset-pt:hover { background: var(--surface-soft); color: var(--ink); }
+
+/* Lưới ô số 7 cột */
+.aed-number-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.aed-item {
+  position: relative;
+  min-width: 0;
+  min-height: 31px;
+  padding: 2px 1px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.aed-item:hover { background: var(--surface-soft); border-color: var(--border-strong); }
+.aed-item[aria-current] {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-green, #fff);
+  font-weight: 700;
+}
+.aed-item.has-error { border: 2px solid var(--danger); }
+.aed-own { position: absolute; bottom: -2px; right: 2px; font-size: 13px; line-height: 1; }
+.aed-bad { position: absolute; right: 2px; top: -1px; color: var(--danger); font-weight: 800; font-size: 11px; }
+.aed-item[aria-current] .aed-bad { color: inherit; }
+.aed-plus { font-size: 17px; border-style: dashed; color: var(--ink); }
+
+.aed-add > button { width: 100%; }
+.aed-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 5px; }
+.aed-kinds button { font-size: 12px; padding: 4px; }
+.aed-total {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding-top: 7px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.aed-total b { margin-left: auto; font-size: 16px; font-variant-numeric: tabular-nums; }
+.aed-list > small { font-size: 11.5px; line-height: 1.4; }
+.aed-undo { align-self: flex-start; font-size: 12px; padding: 2px 0; }
+
+/* Cột giữa: câu đang soạn */
+.aed-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.aed-qhead,
+.aed-qfoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.aed-qhead h3 { font-size: 16px; margin: 0; flex: 1; }
+.aed-qhead label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.aed-qhead select { max-width: 170px; min-height: 32px; border-radius: 8px; }
+.aed-question-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.aed-question-score label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.aed-question-score input { width: 136px; min-height: 30px; padding: 4px 8px; border-radius: 6px; font-weight: 400; }
+.aed-question-score > .aed-field-error { width: 100%; }
+
+.aed-gap { flex: 1; }
+.aed-qfoot { border-top: 1px solid var(--border); padding-top: 8px; }
+.aed-qfoot .btn-sm { font-size: 12px; padding: 5px 8px; }
+.aed-del-btn { color: var(--danger); }
+
+.aed-pane > .rep-toolbar { flex-shrink: 0; }
+.aed-pane > .rep-edit-body {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.aed-pane .rep-edit-fields { overflow: visible; padding: 0 3px; }
+.aed .rep-edit-fields label { font-size: 13px; }
+.aed .rep-edit-option { flex-wrap: wrap; }
+.aed .rep-edit-option textarea { flex: 1; min-width: 0; }
+.aed .rep-edit-option > .aed-field-error { width: 100%; }
+.aed .rep-edit-option[aria-invalid="true"] {
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  padding: 6px;
+}
+
+/* Đúng/Sai: mỗi ý một hàng, nút Đúng / Sai to dễ bấm */
+.aed .rep-edit-statement { margin-bottom: 10px; }
+.aed .rep-edit-statement:has(.row-gap) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 10px;
+  align-items: end;
+}
+.aed .rep-edit-statement:has(.row-gap) > .aed-field-error { grid-column: 1 / -1; }
+.aed .rep-edit-statement .row-gap {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.aed .rep-edit-statement .row-gap[aria-invalid="true"] {
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  padding: 3px;
+}
+.aed .rep-edit-statement .row-gap label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.aed .rep-edit-statement .row-gap label:has(input:checked) {
+  border-color: var(--green);
+  background: var(--mint);
+  color: var(--green-dark);
+}
+.aed input[type="radio"],
+.aed input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+.qf-blank { display: flex; align-items: end; gap: 8px; }
+.qf-blank label { flex: 1; }
+.qf-add { align-self: flex-start; margin-top: 8px; }
+
+/* Cột phải: Học sinh thấy */
+.aed-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.aed-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.aed-preview h3 { font-size: 15px; margin: 0; }
+.aed-collapse-btn { font-size: 12px; padding: 4px 8px; min-height: 30px !important; }
+.aed-preview-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+.aed-preview-toggle small { color: var(--muted); font-size: 11.5px; }
+.aed-preview-meta {
+  font-size: 13px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.aed-preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.aed-preview > small { font-size: 11.5px; }
+.aed-preview .rep-exercise { font-size: 14px; }
+.aed-preview :is(img, svg) { max-width: 100%; }
+
+.is-collapsed .aed-preview {
+  padding: 6px 4px;
+  align-items: center;
+}
+.is-collapsed .aed-preview-head { justify-content: center; width: 100%; }
+.is-collapsed .aed-preview h3 { display: none; }
+.is-collapsed .aed-collapse-btn { width: 32px; padding: 4px 0; justify-content: center; }
+.aed-rail {
+  writing-mode: vertical-rl;
+  font-size: 12px;
+  color: var(--muted);
+  align-self: center;
+  user-select: none;
+}
+
+/* Tab Thông tin bài */
+.aed-info-tab {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 16px;
+  max-width: 840px;
+  width: 100%;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.aed-info-tab h3 { margin: 0 0 14px; font-size: 17px; }
+.aed-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.aed-info label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; align-content: start; }
+.aed-info :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 36px; font-weight: 400; border-radius: 8px; }
+.aed-info .aed-wide { grid-column: 1 / -1; }
+.aed-info .aed-check { display: flex; align-items: center; gap: 8px; }
+.aed-info .aed-check input { width: 16px; min-height: 0; }
+
+/* Hộp Gợi ý chia điểm */
+.aed-suggest {
+  width: min(780px, calc(100vw - 32px));
+  max-width: none !important;
+  max-height: 90dvh;
+  overflow: auto;
+}
+.aed-suggest-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.aed-suggest-head h2 { margin: 0 0 4px; font-size: 19px; }
+.aed-suggest-head p { margin: 0; font-size: 13px; }
+.aed-suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 16px;
+}
+.aed-suggestions section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  border-top: 2px solid var(--border);
+  padding-top: 12px;
+}
+.aed-suggestions section.is-recommended { border-top-color: var(--green); }
+.aed-suggest-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.aed-suggest-title h3 { font-size: 15px; margin: 0; line-height: 1.35; }
+.aed-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--mint);
+  color: var(--green-dark);
+}
+.aed-suggestions p { font-size: 12px; color: var(--muted); margin: 0; min-height: 52px; line-height: 1.45; }
+.aed-suggestions table { width: 100%; font-size: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.aed-suggestions th { text-align: left; font-weight: 400; }
+.aed-suggestions td.aed-num { text-align: right; white-space: nowrap; }
+.aed-suggestions :is(th, td) { padding: 6px 2px; border-bottom: 1px solid var(--border); }
+.aed-suggestions tfoot :is(th, td) { font-weight: 700; border-bottom: 0; }
+.aed-round-note { font-size: 11px; line-height: 1.4; }
+.aed-suggestions button { margin-top: auto; width: 100%; }
+
+/* Tương phản nền tối cho nút / chip xanh */
+:root[data-theme="dark"] .aed .rep-edit-statement .row-gap label:has(input:checked),
+:root[data-theme="dark"] .aed-badge {
+  color: var(--ink);
+}
+
+/* Màn rộng >= 1750px */
+@media (min-width: 1750px) {
+  .aed-main { grid-template-columns: 270px minmax(0, 1fr) 460px; }
+}
+
+/* Màn vừa < 1200px */
+@media (max-width: 1199px) {
+  .aed-main { grid-template-columns: 240px minmax(0, 1fr) 320px; }
+  .aed-main.is-collapsed { grid-template-columns: 240px minmax(0, 1fr) 44px; }
+  .aed-head { gap: 8px; }
+  .aed-state { max-width: 140px; }
+  .aed-tabs > span { display: none; }
+  .aed .rep-edit-statement:has(.row-gap) { grid-template-columns: 1fr; }
+  .aed .rep-edit-statement .row-gap { flex-wrap: wrap; }
+}
+
+/* Điện thoại <= 700px */
+@media (max-width: 700px) {
+  .rep-dialog.aed-dialog { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .modal-card.aed { padding: 10px 8px; overflow: auto; gap: 7px; }
+  .aed-head { flex-wrap: wrap; }
+  .aed-head h2 { font-size: 16px; }
+  .aed-title { order: 4; flex-basis: 100%; max-width: none; }
+  .aed-state { font-size: 10.5px; max-width: 120px; }
+  .aed-head > .btn-primary { margin-left: auto; }
+  .aed-tabs > button[role="tab"] { font-size: 13px; padding: 6px 12px; }
+  .aed-tabs .aed-mobile-preview { display: inline-flex; margin-left: auto; font-size: 12px; min-height: 30px !important; padding: 3px 8px; }
+  .aed-main,
+  .aed-main.is-collapsed { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .aed-list { flex: none; padding: 0; }
+  .aed-items { flex: none; max-height: 45dvh; }
+  .aed-list-head { font-size: 12px; }
+  .aed-section-score { margin: 0 0 4px; }
+  .aed-number-grid { gap: 3px; }
+  .aed-number-grid button { min-height: 34px; }
+  .aed-pane { min-height: 500px; padding: 10px 8px; }
+  .aed-pane > .rep-edit-body { overflow: visible; flex: none; }
+  .aed-pane > .rep-toolbar { overflow: visible; }
+  .aed-qhead { gap: 4px; }
+  .aed-qhead select { max-width: 150px; }
+  .aed-qfoot { margin-top: auto; }
+  .aed-qfoot .btn-sm { font-size: 11px; padding: 4px 6px; }
+  .aed-gap { display: none; }
+  .is-collapsed .aed-preview { display: none; }
+  .aed-preview { min-height: 240px; max-height: 600px; }
+  .aed-preview-body { flex: auto; }
+  .aed-info-tab { overflow: visible; flex: none; padding: 10px; }
+  .aed-info { grid-template-columns: 1fr; }
+  .aed-info > * { grid-column: 1; }
+  .aed-suggestions { grid-template-columns: 1fr; }
+  .aed-suggestions p { min-height: 0; }
+  .aed-suggest { max-height: 85dvh; overflow: auto; }
+}

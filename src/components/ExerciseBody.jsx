@@ -4,17 +4,18 @@ import Markdown from './Markdown.jsx'
 // mode:
 //   'answer'  – học sinh đang làm: chọn / gõ được
 //   'review'  – xem lại sau khi nộp: hiện lựa chọn của học sinh + đáp án đúng
-//   'preview' – gia sư xem trước: hiện đáp án đúng
+//   'preview' – giáo viên xem trước: hiện đáp án đúng
 // value: câu trả lời { choice } | { blanks: {a: ...} } | { tf: {a: true, ...} } | { text }
-// correct: đáp án máy chấm (chỉ có sau khi nộp, hoặc với gia sư)
+// correct: đáp án máy chấm (chỉ có sau khi nộp, hoặc với giáo viên)
+// awaitingResults: xem lại câu trả lời trước giờ công bố điểm của Kiểm tra chung
 // photoHint: câu tự luận gợi ý "có thể chụp ảnh bài làm" (tắt ở luồng không đính ảnh: làm lại, Ôn tập)
-/** @param {{ ex: any, mode: string, value?: any, onChange?: any, correct?: any, name?: string, photoHint?: boolean }} props */
-export default function ExerciseBody({ ex, mode, value, onChange, correct, name, photoHint = true }) {
+/** @param {{ ex: any, mode: string, value?: any, onChange?: any, correct?: any, name?: string, photoHint?: boolean, awaitingResults?: boolean }} props */
+export default function ExerciseBody({ ex, mode, value, onChange, correct, name, photoHint = true, awaitingResults = false }) {
   const readOnly = mode !== 'answer'
 
   return (
     <div className="exercise-body">
-      <Markdown>{ex.question_md}</Markdown>
+      <Markdown images={ex.images}>{ex.question_md}</Markdown>
 
       {ex.kind === 'mcq' && (
         <div className="choices" role="radiogroup">
@@ -23,7 +24,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
             const isRight = correct != null && correct === o.label
             let state = ''
             if (mode !== 'answer' && isRight) state = 'is-right'
-            // Chưa có đáp án để so (hoặc gia sư đang ẩn đáp án): giữ lựa chọn trung tính, không tô sai
+            // Chưa có đáp án để so (hoặc giáo viên đang ẩn đáp án): giữ lựa chọn trung tính, không tô sai
             else if (mode === 'review' && picked && correct != null && !isRight) state = 'is-wrong'
             return (
               <label key={o.label} className={`choice ${picked ? 'is-picked' : ''} ${state}`}>
@@ -40,7 +41,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
                   <Markdown>{o.text}</Markdown>
                 </span>
                 {mode === 'review' && picked && (
-                  <span className="choice-tag">{isRight ? '✓ Bạn chọn đúng' : '✗ Bạn chọn'}</span>
+                  <span className="choice-tag">{awaitingResults || correct == null ? 'Bạn chọn' : isRight ? '✓ Bạn chọn đúng' : '✗ Bạn chọn'}</span>
                 )}
                 {mode !== 'answer' && isRight && (!picked || mode === 'preview') && (
                   <span className="choice-tag">✓ Đáp án</span>

@@ -1,0 +1,977 @@
+/* =====================================================================
+   STUDY WITH DUY ANH — HOME LANDING PAGE V3
+   Chủ đề: Gác mái Thiên văn & Bàn nghiên cứu Cổ điển (Celestial Attic Observatory)
+   Phong cách: Cozy Academic · Vintage Classroom · Warm Storybook · Subtle Astronomy
+   Bảng màu: Giữ trọn vẹn nhận diện gốc từ src/styles/base.css
+   ===================================================================== */
+:root,
+:root[data-theme="light"],
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #efe5d5;
+  --bg-soft: #e5d6be;
+  --surface: rgba(253, 249, 242, 0.88);
+  --surface-solid: #fdf9f2;
+  --surface-solid-2: #f4ead8;
+  --surface-2: rgba(244, 234, 216, 0.78);
+  --surface-glass: rgba(239, 229, 213, 0.84);
+  --border: #d8c3a5;
+  --border-strong: #c4a77d;
+  --border-gold: rgba(217, 119, 6, 0.35);
+  --text: #1a140e;
+  --muted: #5e4c3d;
+  --primary: #1c4b38;
+  --primary-hover: #255f47;
+  --primary-soft: rgba(28, 75, 56, 0.11);
+  --on-primary: #fdf9f2;
+  --amber: #d97706;
+  --amber-deep: #a54c08;
+  --amber-soft: rgba(217, 119, 6, 0.14);
+  --gold-foil: linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%);
+  --danger: #bc3225;
+  --danger-soft: rgba(188, 50, 37, 0.1);
+  --ok: #1b6535;
+  --ok-soft: rgba(27, 101, 53, 0.12);
+  --chalkboard: #1c362a;
+  --chalk-border: #2e5241;
+  --chalk-text: #f4f6f0;
+  --chalk-muted: #b6c4b9;
+  --wood: #865222;
+  --wood-dark: #583313;
+  --lamp-glow: radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.32) 0%, rgba(217, 119, 6, 0.12) 48%, transparent 75%);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 8px 24px -10px rgba(74, 48, 20, 0.14);
+  --elevated-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 18px 44px -16px rgba(58, 38, 18, 0.22);
+  --notebook-line: rgba(196, 167, 125, 0.3);
+
+  /* Biến màu Panda */
+  --pd-belly: #f5ecdc;
+  --pd-accent: #2d6a4f;
+  --pd-accent-dark: #1b4332;
+  --pd-accent-edge: #0f291e;
+  --pd-accent-soft: #74c69d;
+  --pd-paper-line: #cbb392;
+}
+
+:root[data-theme="dark"],
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14100d;
+  --bg-soft: #1a1410;
+  --surface: rgba(26, 20, 16, 0.88);
+  --surface-solid: #1a1410;
+  --surface-solid-2: #241c16;
+  --surface-2: rgba(40, 31, 25, 0.8);
+  --surface-glass: rgba(20, 16, 13, 0.84);
+  --border: #48392d;
+  --border-strong: #70543f;
+  --border-gold: rgba(245, 158, 11, 0.32);
+  --text: #f7eee2;
+  --muted: #b09b88;
+  --primary: #52b788;
+  --primary-hover: #68ca9c;
+  --primary-soft: rgba(82, 183, 136, 0.16);
+  --on-primary: #102119;
+  --amber: #f59e0b;
+  --amber-deep: #fbbf24;
+  --amber-soft: rgba(245, 158, 11, 0.16);
+  --gold-foil: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --chalkboard: #15221c;
+  --chalk-border: #293d33;
+  --chalk-text: #f4f6f0;
+  --chalk-muted: #a3b5a8;
+  --wood: #b47a46;
+  --wood-dark: #7a4f27;
+  --lamp-glow: radial-gradient(ellipse at 50% 0%, rgba(251, 191, 36, 0.36) 0%, rgba(217, 119, 6, 0.14) 52%, transparent 78%);
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 14px 32px -12px rgba(0, 0, 0, 0.65);
+  --elevated-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 22px 46px -14px rgba(0, 0, 0, 0.8);
+  --notebook-line: rgba(112, 84, 63, 0.25);
+
+  --pd-belly: #f5ecdc;
+  --pd-accent: #2d6a4f;
+  --pd-accent-dark: #1b4332;
+  --pd-accent-edge: #0f291e;
+  --pd-accent-soft: #74c69d;
+  --pd-paper-line: #cbb392;
+}
+
+:root {
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Newsreader", Georgia, Cambria, serif;
+  --header-h: 68px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 20px);
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  position: relative;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+h1, h2, h3, h4, p, ul, ol, figure, blockquote { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+img, svg { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
+}
+
+/* Lớp phủ Texture giấy thủ công mỹ thuật (Fine Paper Grain) */
+.paper-texture-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+/* Tắt lớp filter SVG phủ toàn màn hình trên thiết bị nhỏ / giảm chuyển động để cuộn mượt hơn */
+@media (max-width: 768px), (prefers-reduced-motion: reduce) {
+  .paper-texture-overlay { display: none; }
+}
+
+/* Họa tiết thiên văn của Hero: chòm sao + quỹ đạo, mờ, ở vùng trống */
+.hero-sky-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--border-strong);
+  opacity: 0.55;
+}
+:root[data-theme="dark"] .hero-sky-art { color: var(--amber); opacity: 0.3; }
+.hero-sky-art .orbit-spin { transform-box: view-box; transform-origin: 700px 860px; }
+.hero-sky-art .sky-drift { transform-box: view-box; }
+
+/* =====================================================================
+   III. CHẤT LIỆU BỀ MẶT CAO CẤP & ICON CHI TIẾT
+   ===================================================================== */
+.container {
+  width: min(1160px, 100% - 32px);
+  margin-inline: auto;
+  position: relative;
+  z-index: 2;
+}
+
+.section {
+  padding-block: clamp(68px, 8.5vw, 110px);
+  position: relative;
+}
+.section[id] {
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.section-head {
+  max-width: 680px;
+  margin-bottom: clamp(34px, 5vw, 54px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: clamp(16px, 2.5vw, 24px) clamp(18px, 3vw, 28px);
+  box-shadow: var(--card-shadow);
+}
+.section-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--amber-deep);
+  background: var(--amber-soft);
+  border: 1px solid var(--border-gold);
+  padding: 4px 13px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+  letter-spacing: 0.01em;
+}
+.section-tag svg {
+  width: 14px;
+  height: 14px;
+}
+.section-title {
+  font-size: clamp(27px, 3.5vw, 40px);
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+.section-desc {
+  margin-top: 13px;
+  font-size: 16.5px;
+  color: var(--muted);
+  line-height: 1.68;
+}
+
+/* Nút bấm chuẩn phong cách Study với hiệu ứng quét sáng (Shimmer) */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 10px 22px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  transition: transform 0.16s var(--ease-out), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+}
+.btn.peek-btn { overflow: visible; }
+.btn svg {
+  width: 16px;
+  height: 16px;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary {
+  background: #1c4b38;
+  color: #fdf9f2;
+  border: 1px solid #133326;
+  box-shadow: 0 3px 0 #112a1f, 0 10px 22px -8px rgba(28, 75, 56, 0.5);
+}
+:root[data-theme="dark"] .btn-primary {
+  background: #2d6a4f;
+  color: #fdf9f2;
+  border-color: #1b4332;
+  box-shadow: 0 3px 0 #122d21, 0 10px 22px -8px rgba(45, 106, 79, 0.55);
+}
+.btn-primary:hover {
+  background: #245c45;
+  transform: translateY(-1.5px);
+}
+/* Vệt sáng quét ngang khi rê chuột: dịch nền trong khung nút (không cần overflow: hidden để gấu ló ra được) */
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.2) 50%, transparent 60%) 160% 0 / 250% 100% no-repeat;
+  transition: background-position 0.6s ease;
+}
+.btn-primary:hover::after {
+  background-position: -60% 0;
+}
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: 0 2px 0 var(--border), var(--card-shadow);
+}
+.btn-secondary:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--surface-2);
+  transform: translateY(-1.5px);
+}
+
+/* Con tem học thuật dập viền (Serrated Postal Stamp Badge) */
+.postal-stamp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--amber-deep);
+  white-space: nowrap;
+}
+
+/* Dấu sáp niêm phong trang trọng (Wax Seal Emblem) */
+.wax-seal-emblem {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #dc2626, #991b1b);
+  border: 1.5px solid #7f1d1d;
+  box-shadow: 0 2px 6px rgba(153, 27, 27, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fef2f2;
+  font-size: 13px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+/* =====================================================================
+   IV. HEADER & NAVIGATION
+   ===================================================================== */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--header-h);
+  background: var(--surface-glass);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 4px 20px -8px rgba(74, 48, 20, 0.08);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+.header-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 16.5px;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.brand-logo-light, .brand-logo-dark {
+  width: 38px;
+  height: 30px;
+  display: none;
+}
+:root[data-theme="light"] .brand-logo-light { display: block; }
+:root[data-theme="dark"] .brand-logo-dark { display: block; }
+
+.main-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nav-link {
+  white-space: nowrap;
+  padding: 7px 9px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: color 0.16s ease, background-color 0.16s ease;
+  position: relative;
+}
+.nav-link:hover {
+  color: var(--text);
+  background: rgba(28, 75, 56, 0.08);
+}
+:root[data-theme="dark"] .nav-link:hover {
+  background: rgba(82, 183, 136, 0.12);
+}
+.nav-link.is-active {
+  color: var(--primary);
+  font-weight: 700;
+  background: var(--primary-soft);
+}
+
+#installApp[hidden] { display: none; }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+.action-chip:hover {
+  border-color: var(--amber);
+  color: var(--amber-deep);
+}
+.dot-new {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
+}
+.theme-btn {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.theme-btn:hover {
+  border-color: var(--primary);
+  transform: rotate(14deg);
+}
+.mobile-toggle {
+  display: none;
+  width: 38px;
+  height: 38px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.nav-mobile-extras { display: none; }
+
+@media (max-width: 1320px) { .hide-sm { display: none; } }
+/* Nút Đăng nhập ở thanh đầu trang: gọn hơn nút thường */
+.btn-login-header { min-height: 40px; padding: 8px 16px; gap: 7px; font-size: 13.5px; }
+.btn-login-header svg { width: 15px; height: 15px; }
+@media (max-width: 1180px) {
+  .main-nav {
+    display: none;
+    position: absolute;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    background: var(--surface-solid);
+    border-bottom: 1.5px solid var(--border-strong);
+    box-shadow: 0 20px 30px rgba(0,0,0,0.18);
+    padding: 16px 20px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .main-nav.is-open { display: flex; }
+  .nav-mobile-extras {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .nav-mobile-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 9px;
+    border-radius: 9px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    transition: border-color 0.16s ease, color 0.16s ease;
+  }
+  .nav-mobile-link:hover {
+    border-color: var(--amber);
+    color: var(--amber-deep);
+  }
+  .mobile-toggle { display: inline-flex; }
+  .btn-login-header { padding: 8px 14px; font-size: 13.5px; min-height: 38px; }
+}
+@media (max-width: 480px) {
+  .window-topbar > span:not(.postal-stamp-badge) { display: none; }
+  .header-inner { gap: 8px; }
+  .header-actions { gap: 6px; }
+  .action-chip { display: none; }
+}
+@media (max-width: 420px) {
+  .brand-link span { display: none; } /* logo DA vẫn nhận diện, nhường chỗ cho nút Đăng nhập */
+}
+svg[stroke="currentColor"] { stroke-linecap: round; stroke-linejoin: round; }
+
+/* =====================================================================
+   V. SECTION 1 — HERO
+   ===================================================================== */
+.hero-section {
+  padding-top: clamp(38px, 6vw, 68px);
+  padding-bottom: clamp(60px, 8vw, 96px);
+  position: relative;
+  overflow: clip;
+}
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1.05fr;
+  gap: clamp(36px, 5vw, 64px);
+  align-items: center;
+}
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 24px;
+  box-shadow: var(--card-shadow);
+  max-width: 100%;
+}
+.hero-badge svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+/* Khổ thơ lục bát — Thẻ kẹp sách trang nhã (Parchment Card + Silk Bookmark) */
+.hero-poem-card {
+  position: relative;
+  padding: 26px 30px 26px 34px;
+  background: rgba(253, 249, 242, 0.95);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px var(--radius-lg) var(--radius-lg) 4px;
+  box-shadow: var(--elevated-shadow), 0 0 0 1px rgba(217, 119, 6, 0.14);
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+:root[data-theme="dark"] .hero-poem-card,
+html[data-theme="dark"] .hero-poem-card {
+  background: rgba(30, 23, 18, 0.94);
+  border-color: rgba(245, 158, 11, 0.38);
+  box-shadow: var(--elevated-shadow), 0 0 32px -12px rgba(251, 191, 36, 0.18);
+}
+.hero-poem-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  background: var(--gold-foil);
+}
+/* Dải ruy băng kẹp sách góc trên */
+.bookmark-ribbon {
+  position: absolute;
+  top: -2px;
+  right: 28px;
+  width: 14px;
+  height: 28px;
+  background: #dc2626;
+  box-shadow: 0 2px 5px rgba(220, 38, 38, 0.4);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+.poem-line {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: clamp(22px, 2.45vw, 28px);
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.62;
+  color: #152b21;
+  text-align: left;
+  letter-spacing: -0.012em;
+  width: fit-content;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+:root[data-theme="dark"] .poem-line,
+html[data-theme="dark"] .poem-line {
+  color: #fff6e5;
+  text-shadow: 0 1px 14px rgba(251, 191, 36, 0.22);
+}
+
+.hero-desc {
+  font-size: 16px;
+  color: var(--text);
+  margin-bottom: 28px;
+  max-width: 54ch;
+  line-height: 1.68;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  box-shadow: var(--card-shadow);
+}
+.hero-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+
+/* Preview Study bên phải Hero: Đặt trên bàn học gỗ sồi với bóng đèn bàn */
+.hero-stage {
+  position: relative;
+  perspective: 1200px;
+}
+.desk-mat-frame {
+  position: relative;
+  background: var(--surface-2);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  box-shadow: var(--elevated-shadow), 0 24px 50px -16px rgba(0, 0, 0, 0.3);
+  transform-style: preserve-3d;
+  transition: transform 0.25s ease-out, box-shadow 0.25s ease-out;
+}
+.study-window {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius-lg) - 6px);
+  overflow: hidden;
+}
+.window-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+}
+.window-dots {
+  display: flex;
+  gap: 6px;
+}
+.window-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.window-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.shot-crop {
+  aspect-ratio: 1024 / 487;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.real-app-shot {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 62.5%;
+}
+.shot-light, .shot-dark { display: none; }
+:root[data-theme="light"] .shot-light { display: block; }
+:root[data-theme="dark"] .shot-dark { display: block; }
+
+/* Thẻ thông số học tập đính nổi bên góc */
+.hero-floating-card {
+  position: absolute;
+  bottom: -16px;
+  left: -14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 10px 16px;
+  box-shadow: var(--elevated-shadow);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+@keyframes floatBadge {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-6px); }
+}
+
+@media (max-width: 900px) {
+  .hero-grid { grid-template-columns: 1fr; }
+  .hero-floating-card { position: static; margin-top: 12px; }
+}
+
+/* =====================================================================
+   MOTION 1: THƠ MỘNG & BỒNG BỀNH (POETIC FLOAT & STAGGERED ENTRANCE)
+   ===================================================================== */
+/* Vệt sáng dát vàng hoàng kim lướt qua thẻ thơ */
+.gold-shimmer-effect {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(251, 191, 36, 0.22) 50%, transparent 100%);
+  pointer-events: none;
+  transform: translateX(-120%);
+}
+
+/* Keyframes chuỗi xuất hiện có gia tốc lò xo siêu mượt cubic-bezier(0.16, 1, 0.3, 1) */
+@keyframes headerSlideDown {
+  0% { opacity: 0; transform: translateY(-24px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes skyArtFadeIn {
+  0% { opacity: 0; transform: scale(0.92) rotate(-6deg); }
+  100% { opacity: 0.22; transform: scale(1) rotate(0deg); }
+}
+@keyframes popBadge {
+  0% { opacity: 0; transform: translateY(18px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes rollPoem {
+  0% { opacity: 0; transform: translateY(34px); filter: blur(4px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+@keyframes dropRibbon {
+  0% { transform: scaleY(0); }
+  60% { transform: scaleY(1.15); }
+  100% { transform: scaleY(1); }
+}
+@keyframes fadeUpDesc {
+  0% { opacity: 0; transform: translateY(22px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeUpCtas {
+  0% { opacity: 0; transform: translateY(24px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes stage3DLift {
+  0% {
+    opacity: 0;
+    transform: rotateX(8deg) translateY(48px) scale(0.95);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+@keyframes floatCardSpring {
+  0% {
+    opacity: 0;
+    transform: translateY(32px) scale(0.85);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes inkIn {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.3; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+
+/* Keyframes chuyển động bồng bềnh sống động sau khi load xong */
+@keyframes ambientFloat {
+  0% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(-1deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes ribbonSway {
+  0% { transform: rotate(0deg); }
+  50% { transform: rotate(3deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes goldShimmerSweep {
+  0% { transform: translateX(-120%); opacity: 0; }
+  40% { opacity: 0.8; }
+  80%, 100% { transform: translateX(140%); opacity: 0; }
+}
+@keyframes celestialSpin { to { transform: rotate(360deg); } }
+@keyframes skyDrift { from { transform: translate(0, 0); } to { transform: translate(-10px, 6px); } }
+
+/* Kích hoạt chuỗi xuất hiện tuần tự khi trang đang load (.js body.is-loading) */
+.js body.is-loading .site-header {
+  animation: headerSlideDown 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+}
+.js body.is-loading .hero-sky-art {
+  animation: skyArtFadeIn 1.4s ease-out 0.15s both;
+}
+.js body.is-loading .hero-badge {
+  animation: popBadge 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.28s both;
+}
+.js body.is-loading .hero-poem-card {
+  animation: rollPoem 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both;
+}
+.js body.is-loading .bookmark-ribbon {
+  animation: dropRibbon 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) 0.7s both;
+}
+.js body.is-loading .poem-line {
+  animation: inkIn 0.85s var(--ease-out) both;
+}
+.js body.is-loading .poem-line:nth-of-type(1) { animation-delay: 0.48s; }
+.js body.is-loading .poem-line:nth-of-type(2) { animation-delay: 0.64s; }
+.js body.is-loading .poem-line:nth-of-type(3) { animation-delay: 0.80s; }
+.js body.is-loading .poem-line:nth-of-type(4) { animation-delay: 0.96s; }
+
+.js body.is-loading .hero-desc {
+  animation: fadeUpDesc 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.58s both;
+}
+.js body.is-loading .hero-ctas {
+  animation: fadeUpCtas 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.72s both;
+}
+.js body.is-loading .hero-stage {
+  animation: stage3DLift 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.55s both;
+}
+.js body.is-loading .hero-floating-card {
+  animation: floatCardSpring 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.95s both;
+}
+
+/* Kích hoạt chuyển động liên tục sau khi hoàn tất load (.motion-ready) */
+.motion-ready .hero-floating-card {
+  animation: ambientFloat 4.8s ease-in-out infinite;
+}
+.motion-ready .bookmark-ribbon {
+  animation: ribbonSway 3.6s ease-in-out infinite;
+}
+.motion-ready .gold-shimmer-effect {
+  animation: goldShimmerSweep 7s ease-in-out 2s infinite;
+}
+.hero-sky-art .orbit-spin {
+  animation: celestialSpin 180s linear infinite;
+}
+.hero-sky-art .sky-drift {
+  animation: skyDrift 28s ease-in-out infinite alternate;
+}
+
+/* Tắt chuyển động cho người dùng chọn giảm chuyển động (Reduced Motion) */
+@media (prefers-reduced-motion: reduce) {
+  .site-header, .hero-sky-art, .hero-badge, .hero-poem-card, .bookmark-ribbon,
+  .hero-desc, .hero-ctas, .hero-stage, .hero-floating-card, .poem-line,
+  .gold-shimmer-effect, .orbit-spin, .sky-drift {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* =====================================================================
+   CẢNH NỀN PHÒNG HỌC GÁC MÁI THIÊN VĂN (CELESTIAL ATTIC OBSERVATORY)
+   Dựa trên 4 ảnh minh họa (Day / Night & Desktop / Mobile) + lá thu Hero
+   ===================================================================== */
+/* Container cố định sau toàn trang */
+.attic-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--bg);
+  transition: background-color 0.6s ease;
+}
+
+/* 1. LỚP PHONG CẢNH NGHỆ THUẬT (4 ẢNH THỰC TẾ DAY / NIGHT & DESKTOP / MOBILE) */
+.attic-scenery-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.attic-art-panel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.65s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.65s;
+  will-change: opacity;
+}
+.attic-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  display: block;
+  transform: scale(1.01); /* Chống viền hở khi cuộn */
+}
+
+/* Chuyển đổi Ngày / Đêm theo data-theme */
+:root[data-theme='light'] .attic-art-day,
+html[data-theme='light'] .attic-art-day {
+  opacity: 1;
+  visibility: visible;
+}
+:root[data-theme='light'] .attic-art-night,
+html[data-theme='light'] .attic-art-night {
+  opacity: 0;
+  visibility: hidden;
+}
+
+:root[data-theme='dark'] .attic-art-day,
+html[data-theme='dark'] .attic-art-day {
+  opacity: 0;
+  visibility: hidden;
+}
+:root[data-theme='dark'] .attic-art-night,
+html[data-theme='dark'] .attic-art-night {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 2. LÁ THU CHAO LIÊNG BAY NGOÀI CỬA SỔ HERO */
+.attic-autumn-leaves {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: clamp(260px, 35vw, 540px);
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 2;
+}
+.attic-leaf {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  animation: atticLeafFall var(--dur, 12s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}
+.attic-leaf-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 4px rgba(60, 36, 14, 0.22));
+  animation: atticLeafSway var(--sway, 3s) ease-in-out infinite alternate;
+}
+@keyframes atticLeafFall {
+  0% { transform: translate3d(20px, -40px, 0); opacity: 0; }
+  10% { opacity: 0.85; }
+  85% { opacity: 0.75; }
+  100% { transform: translate3d(-140px, 105vh, 0); opacity: 0; }
+}
+@keyframes atticLeafSway {
+  0% { transform: rotate(-24deg) scale(0.9); }
+  100% { transform: rotate(34deg) scale(1.08); }
+}
+
+@media (max-width: 768px) {
+  .attic-autumn-leaves {
+    width: 60vw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attic-leaf,
+  .attic-leaf-svg {
+    animation: none !important;
+  }
+}
+
+/* Căn phòng bị che hoàn toàn → dừng lá rơi, bụi, tia nắng... (không tốn pin cho thứ không ai thấy) */
+.attic-backdrop.is-covered *, .attic-backdrop.is-covered *::before, .attic-backdrop.is-covered *::after { animation-play-state: paused !important; }

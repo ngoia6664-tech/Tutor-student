@@ -1,0 +1,45 @@
+.rep-dialog { padding: 0; border: 0; background: transparent; color: var(--ink); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); overflow: visible; }
+.rep-dialog::backdrop { background: rgba(0, 0, 0, .48); }
+.rep-dialog > .rep-edit { margin: 0; width: min(1120px, calc(100vw - 32px)); height: min(680px, calc(100dvh - 32px)); box-sizing: border-box; }
+.rep-edit-head, .rep-toolbar, .rep-edit-actions, .rep-edit > .rep-error { flex-shrink: 0; }
+.rep-edit-actions { padding-top: 8px; border-top: 1px solid var(--border); }
+.rep-confirm { width: min(460px, calc(100vw - 32px)); margin: 0; }
+.rep-confirm h2 { font-size: 20px; }
+.rep-edit-statement { display: grid; gap: 6px; margin: 8px 0 14px; }
+.rep-edit-statement > label { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+.rep-edit-statement .row-gap label { display: flex; align-items: center; gap: 5px; }
+.rep-error { color: var(--danger); margin: 0; }
+.rep-lock { color: var(--muted); margin: 0; font-size: 13px; }
+.rep-statements, .rep-exercise { display: grid; gap: 10px; min-width: 0; }
+.rep-option > div { min-width: 0; }
+.rep-exercise .md { min-width: 0; overflow-wrap: anywhere; }
+.rep-exercise .md p { margin: 0 0 8px; }
+.rep-exercise .md p:last-child { margin-bottom: 0; }
+.rep-exercise .md-table-scroll, .rep-exercise .katex-display { max-width: 100%; overflow-x: auto; }
+.rep-exercise table { border-collapse: collapse; width: max-content; max-width: none; }
+.rep-exercise :is(th, td) { border: 1px solid var(--border); padding: 5px 10px; }
+.rep-exercise th { font-weight: 700; background: var(--surface-soft); }
+.rep-exercise .figure { display: block; margin: 10px auto; text-align: center; }
+.rep-exercise .figure-preview { display: block; width: min(400px, 100%); margin: auto; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.rep-exercise .figcaption { display: block; color: var(--muted); font-size: 12px; }
+.rep-exercise .figure img { display: block; width: 100%; height: auto; max-height: 240px; object-fit: contain; }
+:root:has(.reports-viewport) .figure-dialog { max-width: 94vw; max-height: 92dvh; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); }
+:root:has(.reports-viewport) .figure-dialog img { display: block; width: min(80vw, 900px); height: min(70dvh, 600px); object-fit: contain; }
+:root:has(.reports-viewport) .figure-dialog form { margin-bottom: 8px; text-align: end; }
+.rep-exercise figcaption { color: var(--muted); font-size: 12px; }
+.rep-exercise .rep-answer { color: var(--green-dark); font-weight: 700; }
+.rep-guide-dialog { width: calc(100vw - 32px); height: calc(100dvh - 32px); }
+.rep-guide-dialog .modal-backdrop { background: transparent; }
+.rep-dialog :focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
+.rep-toolbar .math-toolbar { margin: 0 !important; }
+.rep-toolbar .math-toolbar > span { color: var(--muted) !important; }
+.rep-toolbar .math-toolbar > span:last-child { background: var(--surface-soft) !important; }
+.reports-viewport .btn-primary, .rep-dialog .btn-primary { background: var(--green); color: var(--on-green); }
+@media (max-width: 800px) { .rep-dialog > .rep-edit { height: calc(100dvh - 24px); } }
+
+.rep-footer button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+
+.rep-where { flex-basis: 100%; justify-self: start; margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--mint); color: var(--ink); font-size: 13px; overflow-wrap: anywhere; }
+.rep-where-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rep-row-top ~ small { overflow-wrap: anywhere; }
+.rep-row small.rep-where-short { font-size: 12px; }

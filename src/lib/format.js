@@ -16,6 +16,21 @@ export function formatDateTime(ts) {
   return new Date(ts).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+/** @param {string | number | Date | null | undefined} ts */
+export function formatTimeVN(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  try {
+    return new Intl.DateTimeFormat('vi-VN', {
+      hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh',
+    }).format(d)
+  } catch {
+    const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000)
+    return `${String(vn.getUTCHours()).padStart(2, '0')}:${String(vn.getUTCMinutes()).padStart(2, '0')}`
+  }
+}
+
 // Số ngày từ hôm nay đến hạn (âm = quá hạn)
 export function daysUntil(d) {
   const date = parseDate(d)
@@ -54,6 +69,16 @@ export const TYPE_LABEL = { classwork: 'Làm trên lớp', homework: 'Về nhà'
 export const STATUS_LABEL = { todo: 'Chưa nộp', done: 'Đã nộp – chờ chấm', checked: 'Đã chấm' }
 
 export function formatScore(s) {
-  if (s === null || s === undefined || s === '') return '—'
-  return String(Number(s))
+  const score = numericScore(s)
+  return score === null ? '—' : String(score)
+}
+
+function numericScore(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null
+  const score = Number(value)
+  return Number.isFinite(score) ? score : null
+}
+
+export function officialScore({ status, score }) {
+  return status === 'checked' ? numericScore(score) : null
 }

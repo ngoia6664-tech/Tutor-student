@@ -14,10 +14,10 @@ import { maxScroll, onScroll as onContentScroll, scrollToY, scrollY, viewTop } f
 
 const LOADING = '.page-enter .skeleton[role="status"], .page-enter .loading[role="status"]'
 // Link không thuộc danh sách: cây mục lục (dính bên trái trên máy tính), menu, hộp thoại
-const SKIP = '.library-side, .nav, .topbar, .side, .tabbar, .ctx-panel, [role="dialog"]'
+const SKIP = '.library-side, .nav, .topbar, .side, .tabbar, .ctx-panel, .td-ctx, [role="dialog"]'
 const CANCEL = ['wheel', 'touchstart', 'keydown', 'mousedown']
 
-const root = () => document.querySelector('main.page')
+const root = () => document.querySelector('main.page, main.td-page') // td-page: khung giáo viên mới (TeacherShell)
 const topEdge = viewTop
 const links = (el) => [...el.querySelectorAll('a[href]')].filter((a) => !a.closest(SKIP))
 // Cùng href có thể có nhiều link (tiêu đề + nút Xem): luôn lấy link đầu tiên để ghi và khôi phục khớp nhau

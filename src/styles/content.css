@@ -85,6 +85,8 @@
 
 /* ===== Markdown + công thức ===== */
 .md {
+  min-width: 0;
+  max-width: 100%;
   overflow-wrap: break-word;
 }
 .md > :first-child {
@@ -116,12 +118,42 @@
   margin: 1.1rem 0;
   text-align: center;
 }
-.md .figure img {
-  display: block;
+.md .figure-preview,
+.md .figure-unavailable {
+  display: grid;
+  place-items: center;
   margin: 0 auto;
   width: 100%;
   max-width: 400px;
+  height: min(42vh, 15rem);
+  height: min(42svh, 15rem);
+  padding: 0;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.md button.figure-preview {
+  cursor: zoom-in;
+}
+.md .figure-unavailable:not(.is-load-error) {
   height: auto;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+}
+.md .figure-preview img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+/* Ảnh ngoài kho của app (lib/imagePolicy.js): khung báo thay cho ảnh */
+.md .img-blocked {
+  padding: 0.8rem 1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .md .figcaption {
   display: block;
@@ -129,15 +161,55 @@
   font-size: 0.875rem;
   color: var(--muted);
 }
+.figure-dialog {
+  box-sizing: border-box;
+  max-width: min(96vw, 80rem);
+  max-height: 96dvh;
+  padding: 0.75rem;
+  color: var(--text);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overscroll-behavior: contain;
+  text-align: center;
+}
+.figure-dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.figure-dialog form {
+  margin: 0 0 0.5rem;
+  text-align: end;
+}
+.figure-dialog img {
+  display: block;
+  width: min(85vw, 70rem);
+  height: min(75dvh, 70rem);
+  object-fit: contain;
+}
+.figure-dialog p {
+  margin: 0.45rem 0 0;
+}
+html:has(.figure-dialog[open]),
+html:has(.figure-dialog[open]) body,
+html:has(.figure-dialog[open]) .page-body {
+  overflow: hidden;
+}
+.md-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
 .md table {
   border-collapse: collapse;
-  display: block;
-  overflow-x: auto;
 }
 .md th,
 .md td {
   border: 1px solid var(--border);
   padding: 0.3rem 0.6rem;
+}
+.md thead,
+.md tbody tr:nth-child(even) {
+  background: var(--surface-2);
 }
 .md h2 {
   margin-top: 1.4rem;
@@ -195,8 +267,27 @@
   scrollbar-color: var(--scroll-thumb) transparent;
 }
 .md .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
   font-size: 1.15em;
   white-space: nowrap;
+}
+
+@media print {
+  .md-table-scroll,
+  .md .katex-display {
+    overflow: visible;
+  }
+  .md .katex-display > .katex {
+    width: auto;
+    white-space: normal;
+  }
+  .md .katex-display > .katex > .katex-html {
+    white-space: normal;
+  }
+  .figure-dialog {
+    display: none;
+  }
 }
 
 /* ===== Câu hỏi / đáp án ===== */
@@ -411,7 +502,7 @@ h2 + .question {
   margin-top: 0.7rem;
 }
 
-/* Ô soạn phương án / chỗ trống (trang gia sư) */
+/* Ô soạn phương án / chỗ trống (trang giáo viên) */
 .option-row,
 .blank-edit {
   display: flex;
@@ -644,14 +735,13 @@ details > summary {
 .import-file-settings > summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); }
 .import-part + .import-part { border-top: 1px solid var(--border); margin-top: 0.9rem; padding-top: 0.9rem; }
 
-/* ===== Thanh lưu nổi dán JSON (ImportJson.jsx) — Kính mờ vũ trụ + tự ẩn khi cuộn ===== */
+/* ===== Thanh lưu dán JSON (ImportJson.jsx) — dính đáy trong khối xem trước + tự ẩn khi cuộn ===== */
 .import-dock {
-  position: fixed;
-  left: 50%;
+  position: sticky;
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%) translateY(0);
   z-index: 25;
-  width: min(640px, calc(100% - 2rem));
+  width: min(640px, 100%);
+  margin: 1.25rem auto 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -664,9 +754,16 @@ details > summary {
   pointer-events: auto;
 }
 
-/* Tự ẩn khi cuộn xuống: trượt xuống dưới mép màn hình, không cản trở đọc đề */
+/* Khung cố định: .page-body chừa 7rem đáy, như .sticky-actions */
+@media (min-width: 1024px) {
+  :root[data-shell] .import-dock {
+    bottom: -6rem;
+  }
+}
+
+/* Tự ẩn khi cuộn xuống, không cản trở đọc đề */
 .import-dock.is-hidden {
-  transform: translateX(-50%) translateY(calc(100% + 2.5rem));
+  transform: translateY(1rem);
   opacity: 0;
   pointer-events: none;
 }
@@ -746,7 +843,6 @@ details > summary {
 
 @media (max-width: 640px) {
   .import-dock {
-    width: calc(100% - 1.25rem);
     bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px));
     padding: 0.6rem 0.85rem;
     gap: 0.4rem;
@@ -1022,4 +1118,22 @@ details > summary {
     background: #33261e;
     box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25);
   }
+}
+
+/* Phiên bản bài Kho chung (2.4): dải trong trình soạn + trang so sánh hai bản (pages/tutor/VersionCompare.tsx) */
+.version-list { margin: 0.25rem 0 0.5rem; padding-left: 1.2rem; }
+.version-list li { margin: 0.2rem 0; }
+.vc { display: grid; gap: 0.75rem; }
+.vc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; position: relative; padding: 0.5rem; border: 1px solid var(--border); border-radius: 10px; }
+.vc-row.is-changed { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.03); }
+.vc-row.is-changed .vc-old { background: rgba(239, 68, 68, 0.04); border-radius: 8px; padding: 0.5rem; border: 1px dashed rgba(239, 68, 68, 0.25); }
+.vc-row.is-changed .vc-new { background: rgba(16, 185, 129, 0.04); border-radius: 8px; padding: 0.5rem; border: 1px dashed rgba(16, 185, 129, 0.3); }
+.vc-head { font-weight: 600; border: 0; padding-bottom: 0; }
+.vc-tag { position: absolute; top: -0.6rem; right: 0.5rem; }
+.vc-cell { min-width: 0; overflow-wrap: anywhere; }
+.vc-switch { display: none; }
+@media (max-width: 720px) {
+  .vc-switch { display: flex; }
+  .vc-row { grid-template-columns: 1fr; }
+  .vc[data-side='new'] .vc-old, .vc[data-side='old'] .vc-new { display: none; }
 }

@@ -1,0 +1,305 @@
+/* Lớp giao diện xanh rừng, nạp sau cùng. Màu gốc ở palette.css; file này chỉ giữ
+   phần dùng chung (thanh cuộn, menu, cây Kho, select) và sửa tương phản. */
+
+/* Nền thẻ và thanh đều đặc, không làm mờ phía sau. */
+.sidebar,
+.top-header,
+.sidebar-term-badge {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Tương phản chữ >= 4,5:1 ở chỗ màu mẫu còn nhạt. */
+.brand-text-wrap small { color: var(--sidebar-ink); }
+:root[data-theme] .nav-item .nav-item-badge.is-red,
+.ov-task-row.is-urgent-report .ov-task-pill-badge {
+  background: #be123c !important;
+  color: #fff !important;
+}
+:root[data-role] :is(.ov-slot-size, .ov-room-chip, .class-pill) { color: var(--ink); }
+:root[data-role] .avatar-initials-sm { background: var(--mint); color: var(--green-dark); }
+.avatar-img.avatar-letters {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--green);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
+}
+:root[data-theme="light"] .badge-new-ver { color: #78350f; }
+:root[data-role] { --amber-dark: var(--amber); --red: var(--danger); --mint-dark: var(--green-dark); }
+:root[data-theme="light"] { --muted: #66553f; }
+:root[data-theme="light"] .smart-eval-tag.is-green { color: var(--positive); }
+
+/* Teacher scroll surfaces include portalled dialogs and nested reader lists. */
+:root[data-role="teacher"] {
+  --teacher-scroll-thumb: rgba(207, 185, 150, .45);
+  --teacher-scroll-hover: rgba(207, 185, 150, .7);
+  --teacher-scroll-active: rgba(207, 185, 150, .9);
+}
+:root[data-role="teacher"][data-theme="light"] {
+  --teacher-scroll-thumb: rgba(113, 96, 78, .45);
+  --teacher-scroll-hover: rgba(113, 96, 78, .7);
+  --teacher-scroll-active: rgba(113, 96, 78, .9);
+}
+:root[data-role="teacher"],
+:root[data-role="teacher"] * {
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--teacher-scroll-thumb) transparent !important;
+}
+@supports not selector(::-webkit-scrollbar) {
+  :root[data-role="teacher"]:hover,
+  :root[data-role="teacher"] *:hover {
+    scrollbar-color: var(--teacher-scroll-hover) transparent !important;
+  }
+  :root[data-role="teacher"]:active,
+  :root[data-role="teacher"] *:active {
+    scrollbar-color: var(--teacher-scroll-active) transparent !important;
+  }
+}
+/* Chromium's standard scrollbar properties otherwise bypass thumb padding. */
+@supports selector(::-webkit-scrollbar) {
+  :root[data-role="teacher"],
+  :root[data-role="teacher"] * {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+}
+:root[data-role="teacher"]::-webkit-scrollbar,
+:root[data-role="teacher"] *::-webkit-scrollbar {
+  width: 8px !important;
+  height: 8px !important;
+}
+:root[data-role="teacher"]::-webkit-scrollbar-track,
+:root[data-role="teacher"] *::-webkit-scrollbar-track,
+:root[data-role="teacher"]::-webkit-scrollbar-corner,
+:root[data-role="teacher"] *::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+:root[data-role="teacher"]::-webkit-scrollbar-thumb,
+:root[data-role="teacher"] *::-webkit-scrollbar-thumb {
+  background: var(--teacher-scroll-thumb) !important;
+  border: 2px solid transparent !important;
+  background-clip: padding-box !important;
+  border-radius: 999px !important;
+}
+:root[data-role="teacher"]::-webkit-scrollbar-thumb:hover,
+:root[data-role="teacher"] *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--teacher-scroll-hover) !important;
+}
+:root[data-role="teacher"]::-webkit-scrollbar-thumb:active,
+:root[data-role="teacher"] *::-webkit-scrollbar-thumb:active {
+  background-color: var(--teacher-scroll-active) !important;
+}
+:root[data-role="teacher"]::-webkit-scrollbar-button,
+:root[data-role="teacher"] *::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Bộ lọc nguồn Kho: mục đang chọn xanh đặc. */
+:root[data-role="teacher"][data-theme] .tree-source-tabs {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+:root[data-role="teacher"][data-theme] .tree-source-tabs .tree-source-btn {
+  color: var(--ink);
+  font-weight: 700;
+}
+:root[data-role="teacher"][data-theme] .tree-source-tabs .tree-source-btn:hover {
+  background: var(--surface2);
+}
+:root[data-role="teacher"][data-theme] .tree-source-tabs .tree-source-btn.is-active {
+  background: var(--green) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+:root[data-role="teacher"] .tree-source-btn:focus-visible {
+  outline: 2px solid var(--green-dark);
+  outline-offset: 2px;
+}
+
+/* An inset ring preserves the launcher's existing 48px hit area and position. */
+:root[data-role="teacher"] .lumi-launcher,
+:root[data-role="teacher"] .welcome-mascot .lumi {
+  position: relative;
+}
+:root[data-role="teacher"] .lumi-launcher::before,
+:root[data-role="teacher"] .welcome-mascot .lumi::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border: 1px solid #f5cd8c;
+  border-radius: 50%;
+  background: rgba(145, 209, 139, .1);
+  box-shadow: 0 0 0 1px rgba(37, 99, 55, .55),
+    0 0 9px 2px rgba(145, 209, 139, .48),
+    0 0 18px rgba(68, 138, 70, .25);
+  pointer-events: none;
+  animation: teacher-lumi-breathe 3.5s ease-in-out infinite;
+}
+:root[data-role="teacher"] .welcome-mascot .lumi::before {
+  inset: 5% 15%;
+}
+@keyframes teacher-lumi-breathe {
+  0%, 100% { opacity: .72; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-role="teacher"] .lumi-launcher::before,
+  :root[data-role="teacher"] .welcome-mascot .lumi::before {
+    animation: none;
+  }
+}
+:root[data-role="teacher"]:is([data-motion="reduced"], [data-perf="low"]) .lumi-launcher::before,
+:root[data-role="teacher"]:is([data-motion="reduced"], [data-perf="low"]) .welcome-mascot .lumi::before {
+  animation: none;
+}
+
+/* Menu đặc như thẻ kem, viền rõ để tách khỏi nền. */
+:root[data-role="teacher"] { --teacher-menu-shadow: 0 12px 30px rgb(91 58 22 / 20%); }
+:root[data-role="teacher"][data-theme="dark"] { --teacher-menu-shadow: 0 12px 30px rgb(0 0 0 / 40%); }
+:root[data-role="teacher"][data-theme] :is(.cs-menu, .select-menu, .dropdown-menu, .header-popover, .template-popover-menu, .popover, .global-search-drop) {
+  background: var(--surface) !important;
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--teacher-menu-shadow);
+  opacity: 1;
+  animation: none;
+}
+:root[data-role="teacher"] .cs-wrap.is-open { z-index: 70; }
+:root[data-role="teacher"] :is(.cs-opt, .template-menu-item, .pop-menu-btn) { color: var(--ink); }
+:root[data-role="teacher"] :is(.cs-opt, .template-menu-item, .pop-menu-btn):is(:hover, :focus-visible) {
+  background: var(--surface2);
+}
+:root[data-role="teacher"] .cs-opt.is-active {
+  background: var(--green);
+  color: #fff;
+}
+:root[data-role="teacher"] .cs-opt.is-active .cs-opt-meta { color: #fff; }
+:root[data-role="teacher"] .cs-opt.is-active:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--green) 85%, #000); }
+
+/* Cây thư viện: một dòng mỗi nhánh, đường dẫn mảnh thay icon trang trí. */
+:root[data-role="teacher"] .tree-col .tree-label-text {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:root[data-role="teacher"] .tree-col .tree-btn > .row-gap { flex: 1; min-width: 0; flex-wrap: nowrap; }
+:root[data-role="teacher"] .tree-col .tree-btn .pill { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+:root[data-role="teacher"] .tree-branch-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 8px;
+}
+:root[data-role="teacher"] .tree-branch-row > .tree-btn {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  padding-left: 4px;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-role="teacher"] .tree-branch-row.is-on { background: var(--mint); color: var(--green-dark); }
+:root[data-role="teacher"] .tree-branch-row:hover { background: var(--surface-soft); }
+:root[data-role="teacher"] .tree-expand {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+:root[data-role="teacher"] .tree-expand:hover { background: var(--mint); color: var(--green-dark); }
+:root[data-role="teacher"] .tree-expand:focus-visible { outline: 2px solid var(--green-dark); outline-offset: -2px; }
+:root[data-role="teacher"] .tree-col .tree-level-2 {
+  margin: 2px 0 5px 11px;
+  padding: 0 0 0 6px;
+  border-left: 1px solid var(--border-strong);
+  min-width: 0;
+}
+:root[data-role="teacher"] .tree-shortcuts { padding-bottom: 7px; margin-bottom: 5px; border-bottom: 1px solid var(--border); }
+:root[data-role="teacher"] .tree-collapse-toggle {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+:root[data-role="teacher"] .tree-collapse-toggle:hover { background: var(--mint); color: var(--green-dark); }
+:root[data-role="teacher"] .tree-rail-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Chỉ trình duyệt hỗ trợ mới vẽ menu select trong lớp nổi của trang. */
+@supports (appearance: base-select) {
+  :root[data-role="teacher"] select:not([multiple], [size]),
+  :root[data-role="teacher"] select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) {
+    align-items: center;
+  }
+  /* Giữ bề rộng ô lọc đầu trang khi base-select chỉ đo nhãn đang chọn. */
+  :root[data-role="teacher"] .grading-exam-native-select {
+    width: 241px;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size])::picker-icon {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin: 0 3px 4px auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size])::picker(select) {
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: var(--teacher-menu-shadow);
+    padding: 5px;
+    margin-block: 4px;
+    max-block-size: min(320px, 50dvh);
+    overflow: auto;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) option {
+    background: transparent;
+    color: var(--ink);
+    padding: 9px 12px;
+    border-radius: 7px;
+    font-size: 14px;
+    line-height: 1.45;
+    gap: 10px;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) option:is(:hover, :focus-visible) {
+    background: var(--surface2);
+    outline: 2px solid var(--green-dark);
+    outline-offset: -2px;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) option:checked {
+    background: var(--green);
+    color: #fff;
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) option:disabled {
+    color: var(--muted);
+  }
+  :root[data-role="teacher"] select:not([multiple], [size]) option::checkmark {
+    color: inherit;
+  }
+}

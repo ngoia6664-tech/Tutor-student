@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon.jsx'
-import { askConfirm, confirmDeleteMany, confirmDropSubmitted, notifyDone, notifyError } from '../lib/dialog.js'
+import { askConfirm, confirmDeleteMany, notifyDone, notifyError } from '../lib/dialog.js'
 import { fetchStudents } from '../lib/students.js'
 import StudentPicker from './StudentPicker.jsx'
 import ChapterSelect from './ChapterSelect.jsx'
@@ -9,7 +9,8 @@ import Loading from './Loading.jsx'
 import ErrorBox from './ErrorBox.jsx'
 import { errMsg } from '../lib/errors.js'
 import { supabase, unwrap } from '../lib/supabase.js'
-import { fetchChapters } from '../lib/chapters.js'
+import { canEditOwned, fetchChapters } from '../lib/chapters.js'
+import { useAuth } from '../contexts/AuthContext.jsx'
 import { addRecipients, fetchRecipients, setRecipients } from '../lib/recipients.js'
 import { deleteItems, deleteWarning, itemsLabel, moveToChapter } from '../lib/bulk.js'
 import { useFocusTrap } from '../lib/useFocusTrap.js'
@@ -37,7 +38,7 @@ function DialogFrame({ id, icon, title, onClose, children, className = '' }) {
 
 // Giao bài nhanh từ danh sách (Bài giảng, Bài tập, chủ đề trong Thư viện) hoặc giao cả khóa.
 // items = [{ kind: 'lesson'|'assignment', id, title, course?: { id, title } }] | [{ kind: 'course', id, title, grade }]
-//  - 1 bài / 1 khóa: sửa đúng danh sách học sinh nhận (bỏ học sinh đã nộp thì hỏi lại)
+//  - 1 bài / 1 khóa: sửa đúng danh sách học sinh MÌNH giao (bỏ chọn bài đã làm thì bài nộp vẫn giữ)
 //  - nhiều bài: chỉ GIAO THÊM học sinh đã chọn, ai đã có bài thì giữ nguyên
 //  - bài thuộc khóa mà học sinh mới chọn chưa có khóa: hỏi có giao luôn cả khóa không
 export function AssignDialog({ items, onClose, onSaved }) {
@@ -64,11 +65,7 @@ export function AssignDialog({ items, onClose, onSaved }) {
 
   async function save() {
     setError(null)
-    if (single) {
-      const want = new Set(ids)
-      const lostSubmitted = current.filter((r) => !want.has(r.student_id) && r.status && r.status !== 'todo')
-      if (lostSubmitted.length && !(await confirmDropSubmitted(lostSubmitted.length))) return
-    } else if (!ids.length) {
+    if (!single && !ids.length) {
       setError('Chọn ít nhất một học sinh.')
       return
     }
@@ -162,7 +159,7 @@ export function NotifyDialog({ items, picked, onClose, onSaved }) {
     const ofKind = (kind) => items.filter((it) => it.kind === kind).map((it) => it.id)
     const load = (table, key, list) =>
       list.length
-        ? supabase.from(table).select(`${key}, student_id`).in(key, list).eq('from_course', true).eq('quiet', true).then(unwrap)
+        ? /** @type {any} */ (supabase.from(table)).select(`${key}, student_id`).in(key, list).eq('from_course', true).eq('quiet', true).then(unwrap)
         : []
     Promise.all([load('lesson_recipients', 'lesson_id', ofKind('lesson')), load('assignment_recipients', 'assignment_id', ofKind('assignment'))])
       .then(([ls, as]) => {
@@ -307,6 +304,7 @@ async function askWholeCourse(course, studentIds) {
 
 // Sửa nhiều → Chuyển chủ đề: chỉ đổi chủ đề, nội dung / câu hỏi / học sinh nhận giữ nguyên
 export function MoveDialog({ items, onClose, onSaved }) {
+  const { profile } = useAuth()
   const [chapters, setChapters] = useState(null)
   const [target, setTarget] = useState('')
   const [error, setError] = useState(null)
@@ -315,12 +313,13 @@ export function MoveDialog({ items, onClose, onSaved }) {
   useEffect(() => {
     let alive = true
     fetchChapters()
-      .then((rows) => alive && setChapters(rows))
+      // chỉ chủ đề trong kho mình (CSDL không cho xếp bài vào chủ đề Kho chung / của người khác)
+      .then((rows) => alive && setChapters(rows.filter((c) => canEditOwned(c, profile))))
       .catch((e) => alive && setError(errMsg(e)))
     return () => {
       alive = false
     }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     setError(null)
@@ -369,7 +368,7 @@ function failedText(failed, verb = 'Không xử lý được') {
 }
 
 // Xóa nhiều bài giảng / bài tập: hỏi xác nhận (nói rõ số lượng + bài đã có học sinh nộp) → xóa từng bài → báo kết quả.
-// Trả false nếu gia sư bấm Hủy (không đụng dữ liệu).
+// Trả false nếu giáo viên bấm Hủy (không đụng dữ liệu).
 export async function deletePicked(items) {
   if (!items.length) return false
   if (!(await confirmDeleteMany(itemsLabel(items), deleteWarning(items)))) return false
@@ -383,6 +382,7 @@ export async function deletePicked(items) {
 }
 
 // Chế độ chọn nhiều: mode = 'edit' (Sửa nhiều: chuyển chủ đề, giao) | 'delete' (Xóa nhiều) | null. key = `${kind}:${id}`
+// Mục có `locked: true` (Kho chung với giáo viên): giao được, không chuyển / xóa được
 export function useAssignSelection() {
   const [mode, setMode] = useState(null)
   const [picked, setPicked] = useState(() => new Map())
@@ -448,7 +448,7 @@ export function SelectModes({ sel, modes = ['edit', 'delete'] }) {
 
 // Ô tick cạnh tên bài khi đang chọn nhiều
 export function SelectCheck({ sel, item }) {
-  if (!sel.on) return null
+  if (!sel.on || (item.locked && sel.mode === 'delete')) return null
   return (
     <input
       type="checkbox"
@@ -472,10 +472,12 @@ export function SelectBar({ sel, visible, onAssign, onMove, onDelete, extra }) {
     if (sel.on) sel.retain(visible)
   }, [visibleKey, sel.on]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!sel.on) return null
-  const chosen = visible.filter((it) => sel.has(it.kind, it.id))
-  const n = chosen.length
-  const allOn = n > 0 && n === visible.length
   const del = sel.mode === 'delete'
+  const pool = del ? visible.filter((it) => !it.locked) : visible // Xóa nhiều: bỏ mục Kho chung
+  const chosen = pool.filter((it) => sel.has(it.kind, it.id))
+  const n = chosen.length
+  const allOn = n > 0 && n === pool.length
+  const hasLocked = chosen.some((it) => it.locked)
 
   async function run(fn) {
     setBusy(true)
@@ -491,9 +493,9 @@ export function SelectBar({ sel, visible, onAssign, onMove, onDelete, extra }) {
     <div className={del ? 'assign-bar is-delete' : 'assign-bar'} role="region" aria-label={del ? 'Xóa nhiều' : 'Sửa nhiều'}>
       <div className="assign-bar-info">
         <span>
-          {del ? 'Xóa' : 'Sửa'}: đã chọn <strong>{n}</strong>/{visible.length}
+          {del ? 'Xóa' : 'Sửa'}: đã chọn <strong>{n}</strong>/{pool.length}
         </span>
-        <button type="button" className="btn btn-small btn-ghost" disabled={busy || !visible.length} onClick={() => sel.setAll(visible, !allOn)}>
+        <button type="button" className="btn btn-small btn-ghost" disabled={busy || !pool.length} onClick={() => sel.setAll(pool, !allOn)}>
           <Icon name="check" />
           {allOn ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
         </button>
@@ -511,7 +513,13 @@ export function SelectBar({ sel, visible, onAssign, onMove, onDelete, extra }) {
         ) : (
           <>
             {onMove && (
-              <button type="button" className="btn btn-small" disabled={busy || !n} onClick={() => onMove(chosen)}>
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy || !n || hasLocked}
+                title={hasLocked ? 'Bài trong Kho chung không chuyển chủ đề được: bỏ chọn các bài đó' : undefined}
+                onClick={() => onMove(chosen)}
+              >
                 <Icon name="folder" />
                 Chuyển chủ đề
               </button>

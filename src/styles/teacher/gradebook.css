@@ -1,0 +1,582 @@
+/* ==========================================================================
+   GRADEBOOK.CSS — Gói phạm vi dưới .td-shell
+   Study with Duy Anh — Teacher Dashboard CSS Module
+   ========================================================================== */
+
+.td-shell .matrix-wrap {
+  width: 100%;
+    overflow-x: auto;
+}
+
+.td-shell .matrix-table {
+  width: 100%;
+    border-collapse: collapse;
+    min-width: 820px;
+}
+
+.td-shell .matrix-table th, .td-shell .matrix-table td {
+  padding: 9px 10px;
+    border-bottom: 1px solid var(--td-border);
+    text-align: left;
+}
+
+.td-shell .matrix-table th {
+  background: var(--td-surface-soft);
+    font-size: 12.5px;
+}
+
+.td-shell .matrix-table th.sticky-col {
+  background: var(--td-surface-soft);
+}
+
+.td-shell .matrix-cell {
+  width: 66px;
+    min-height: 34px;
+    border-radius: 10px;
+    text-align: center;
+    font-weight: 700;
+    padding: 0 6px;
+}
+
+.td-shell .matrix-cell.is-high {
+  background: #e5f6ec; color: #006b4f; border-color: #9ed9b9;
+}
+
+.td-shell .matrix-cell.is-low {
+  background: #fdeaea; color: var(--td-danger); border-color: #f3b5b5;
+}
+
+.td-shell .matrix-cell.is-warn {
+  background: #fff3d6; color: #9a5d00;
+}
+
+.td-shell .matrix-split-body {
+  display: flex;
+    gap: 16px;
+    padding: 14px 18px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.td-shell .matrix-col-left {
+  width: 360px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    border-right: 1px solid var(--td-border-light, rgba(0, 0, 0, 0.08));
+    padding-right: 14px;
+}
+
+.td-shell .matrix-normal-filter-bar {
+  display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.td-shell .matrix-q-grid-compact {
+  display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.td-shell .matrix-q-item {
+  padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--td-surface);
+    border: 1.5px solid var(--td-border);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: all 0.15s ease;
+    user-select: none;
+}
+
+.td-shell .matrix-q-item:hover {
+  border-color: rgba(var(--td-accent-rgb), 0.4);
+    transform: translateY(-1px);
+}
+
+.td-shell .matrix-q-item.is-selected {
+  border-color: var(--td-brand-teal, var(--td-green));
+    background: rgba(var(--td-accent-rgb), 0.07);
+    box-shadow: 0 0 0 2px rgba(var(--td-accent-rgb), 0.2);
+}
+
+.td-shell .matrix-q-item-top {
+  display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.td-shell .matrix-q-item-top strong {
+  font-size: 12.5px;
+    color: var(--td-ink);
+}
+
+.td-shell .matrix-q-item-bottom {
+  display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 12px;
+}
+
+.td-shell .matrix-q-grid-inputs {
+  display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.td-shell .matrix-q-item-input {
+  padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--td-surface);
+    border: 1.5px solid var(--td-border);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    transition: all 0.15s ease;
+}
+
+.td-shell .matrix-q-item-input:hover {
+  border-color: rgba(var(--td-accent-rgb), 0.4);
+}
+
+.td-shell .matrix-q-item-input.is-selected {
+  border-color: var(--td-brand-teal, var(--td-green));
+    background: rgba(var(--td-accent-rgb), 0.06);
+    box-shadow: 0 0 0 2px rgba(var(--td-accent-rgb), 0.2);
+}
+
+.td-shell .matrix-q-input-head {
+  display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.td-shell .matrix-q-input-head strong {
+  font-size: 13px;
+    color: var(--td-ink);
+}
+
+.td-shell .matrix-q-input-row {
+  display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12.5px;
+}
+
+.td-shell .matrix-q-input-row input {
+  width: 54px;
+    padding: 3px 4px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 800;
+    border: 1.5px solid var(--td-border-strong, var(--td-muted));
+    border-radius: 6px;
+    background: var(--td-surface);
+}
+
+.td-shell .matrix-q-score-static-pill {
+  display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(var(--td-accent-rgb), 0.08);
+    border: 1px solid rgba(var(--td-accent-rgb), 0.22);
+}
+
+.td-shell .matrix-q-score-static-pill .static-score-val {
+  font-size: 13.5px;
+    font-weight: 800;
+    color: var(--td-brand-teal, var(--td-green));
+}
+
+.td-shell .matrix-q-score-static-pill .static-score-slash {
+  font-size: 11.5px;
+    color: var(--td-muted, var(--td-muted));
+    font-weight: 600;
+}
+
+.td-shell .matrix-footer-score-static {
+  display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--td-ink);
+}
+
+.td-shell .matrix-col-right {
+  flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+}
+
+.td-shell .matrix-score-pill {
+  font-size: 12.5px;
+    font-weight: 800;
+    color: var(--td-brand-teal, var(--td-green));
+    background: var(--td-positive-bg);
+    border: 1px solid #ccfbf1;
+    padding: 2px 7px;
+    border-radius: 6px;
+}
+
+.td-shell .matrix-switch-toggle {
+  display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.td-shell .matrix-switch-toggle input {
+  position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.td-shell .matrix-switch-toggle input:checked + .switch-slider {
+  background: var(--td-brand-teal, var(--td-green));
+}
+
+.td-shell .matrix-switch-toggle input:checked + .switch-slider::before {
+  transform: translateX(16px);
+}
+
+.td-shell .matrix-prompt-box {
+  padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--td-surface-soft);
+    border: 1px solid var(--td-border);
+}
+
+.td-shell .matrix-prompt-text {
+  margin: 0;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--td-ink);
+    font-weight: 500;
+}
+
+.td-shell .matrix-compare-container {
+  display: grid;
+    gap: 10px;
+}
+
+.td-shell .matrix-compare-container.is-2col {
+  grid-template-columns: 1fr 1fr;
+}
+
+.td-shell .matrix-compare-container.is-1col {
+  grid-template-columns: 1fr;
+}
+
+.td-shell .matrix-footer-input-group {
+  display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.td-shell .matrix-footer-input-group input {
+  width: 60px;
+    padding: 4px 6px;
+    font-size: 13.5px;
+    font-weight: 800;
+    text-align: center;
+    border-radius: 6px;
+    border: 1.5px solid var(--td-border-strong, var(--td-muted));
+    background: #ffffff;
+}
+
+.td-shell .matrix-teacher-note {
+  display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--td-muted);
+}
+
+.td-shell .gradebook-clean-block {
+  flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    height: 100%;
+}
+
+.td-shell .gradebook-matrix-panel {
+  flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 10px 14px;
+}
+
+.td-shell .gradebook-matrix-panel .matrix-wrap {
+  flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border-radius: 8px;
+    border: 1px solid var(--td-border);
+}
+
+.td-shell .gradebook-matrix-panel .matrix-table thead th {
+  position: sticky;
+    top: 0;
+    z-index: 3;
+}
+
+.td-shell .gradebook-matrix-panel .sticky-col {
+  z-index: 2;
+}
+
+.td-shell .gradebook-matrix-panel thead th.sticky-col {
+  z-index: 4;
+}
+
+.td-shell .matrix-stats-row {
+  display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+}
+
+.td-shell .matrix-stat-item {
+  display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.td-shell .matrix-total-badge {
+  display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--td-positive-bg);
+    border: 1.5px solid var(--td-positive-border);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.td-shell .matrix-total-badge strong {
+  font-size: 15px;
+    font-weight: 800;
+}
+
+.td-shell .matrix-key-card, .td-shell .roster-assign-card {
+  background: var(--td-surface);
+    border: 1px solid var(--td-border);
+    border-radius: 10px;
+    padding: 16px 20px;
+}
+
+.td-shell .matrix-key-head, .td-shell .roster-assign-head {
+  display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--td-border);
+    margin-bottom: 14px;
+}
+
+.td-shell .matrix-key-table-wrap, .td-shell .roster-table-wrap {
+  overflow-x: auto;
+}
+
+.td-shell .matrix-key-table, .td-shell .roster-table {
+  width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.td-shell .matrix-key-table th, .td-shell .matrix-key-table td, .td-shell .roster-table th, .td-shell .roster-table td {
+  padding: 9px 12px;
+    border: 1px solid var(--td-border);
+    text-align: left;
+}
+
+.td-shell .matrix-key-table th, .td-shell .roster-table th {
+  background: var(--td-surface-soft);
+    color: var(--td-ink);
+    font-weight: 800;
+}
+
+.td-shell .matrix-cell-key {
+  display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.td-shell .matrix-cell.is-high {
+  background: var(--td-positive-bg);
+    color: var(--td-positive);
+    border-color: var(--td-positive-border);
+}
+
+.td-shell .matrix-cell.is-low {
+  background: var(--td-danger-bg);
+    color: var(--td-danger);
+    border-color: var(--td-danger-border);
+}
+
+.td-shell .matrix-cell.is-warn {
+  background: var(--td-warning-bg);
+    color: var(--td-amber);
+}
+
+.td-shell[data-theme="dark"] .matrix-detail-modal {
+  background: #251f17;
+    border-color: #55432b;
+    color: #fff1d2;
+}
+
+.td-shell[data-theme="dark"] .matrix-detail-modal .modal-header {
+  border-bottom-color: #55432b;
+}
+
+.td-shell[data-theme="dark"] .matrix-q-score-static-pill {
+  background: rgba(183, 220, 131, 0.2);
+    border-color: rgba(183, 220, 131, 0.4);
+    color: #b7dc83;
+}
+
+.td-shell .matrix-cell-status {
+  display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 68px;
+    min-height: 34px;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.15s ease;
+}
+
+.td-shell .matrix-cell-status:hover {
+  background: var(--td-surface-soft);
+    outline: 1px dashed var(--border-focus);
+}
+
+.td-shell .matrix-cell-status .pill {
+  font-size: 11px;
+    padding: 2px 7px;
+    font-weight: 700;
+}
+
+.td-shell .matrix-placeholder-dash {
+  color: var(--text-subtle);
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.td-shell .weight-btn {
+  cursor: pointer;
+    border: 1px solid var(--td-border);
+    background: var(--surface-sunken);
+    color: var(--text);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    transition: all 0.15s ease;
+}
+
+.td-shell .weight-btn:hover {
+  border-color: var(--td-green);
+    color: var(--td-green);
+    background: var(--td-surface);
+}
+
+.td-shell .gradebook-col-header {
+  display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.td-shell .gradebook-col-top {
+  display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.td-shell .compact-gradebook-summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px;
+}
+
+.td-shell .compact-gradebook-rows {
+  display: flex; flex-direction: column;
+}
+
+.td-shell .gradebook-person-row, .td-shell .gradebook-entry-row, .td-shell .gradebook-detail-row {
+  display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 76px;
+    padding: 12px 0; border: 0; border-bottom: 1px solid var(--td-border);
+    background: transparent; color: var(--td-ink); text-align: left; width: 100%; font: inherit;
+}
+
+.td-shell .gradebook-person-row {
+  cursor: pointer;
+}
+
+.td-shell .gradebook-person-row:hover {
+  background: var(--td-surface-soft);
+}
+
+.td-shell .gradebook-person-name {
+  flex: 1; min-width: 0;
+}
+
+.td-shell .gradebook-person-name strong {
+  display: block; font-size: 14px; line-height: 1.4;
+}
+
+.td-shell .gradebook-person-name small, .td-shell .gradebook-detail-row small {
+  display: block; color: var(--td-muted); font-size: 12px; margin-top: 4px; line-height: 1.4;
+}
+
+.td-shell .gradebook-person-row > .pill-score {
+  flex: none; min-width: 52px;
+}
+
+.td-shell .gradebook-person-row > .pill-score small {
+  display: block; font-size: 10px;
+}
+
+.td-shell .gradebook-person-row > svg {
+  flex: none;
+}
+
+.td-shell .gradebook-entry-row .matrix-cell, .td-shell .gradebook-detail-row .matrix-cell {
+  width: 84px; min-width: 84px; min-height: 44px; flex: none;
+}
+
+.td-shell .gradebook-detail-row > span {
+  flex: 1; min-width: 0;
+}
+
+.td-shell .compact-gradebook select {
+  width: 100%; min-width: 0; text-overflow: ellipsis;
+}
+
+.td-shell .compact-gradebook .field {
+  margin-bottom: 8px;
+}

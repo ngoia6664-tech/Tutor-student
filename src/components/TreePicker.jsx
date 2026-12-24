@@ -105,6 +105,7 @@ const countLeaves = (nodes) => nodes.reduce((s, n) => s + (n.children ? countLea
  * - focusKey: nhóm cần mở sẵn + cuộn tới khi mở bảng (vd. chủ đề đang chọn ở trên)
  * - clearLabel: đã chọn thì hiện gọn tên + nút "Đổi" và nút xoá (chọn lại value '')
  * - top: lựa chọn đặc biệt hiện trên cùng, vd. [{ value:'', label:'— Chưa xếp chủ đề —' }, { value:'new', label:'+ Tạo chủ đề mới…' }]
+ * @param {{ label?: string, labelExtra?: any, nodes: any[], value: any, onChange: (value: any) => void, top?: any[], placeholder?: string, disabled?: boolean, hint?: any, searchPlaceholder?: string, focusKey?: string, clearLabel?: string, defaultOpen?: boolean }} props
  */
 export default function TreePicker({ label, labelExtra, nodes, value, onChange, top = [], placeholder = 'Chọn…', disabled = false, hint, searchPlaceholder = 'Tìm theo tên…', focusKey, clearLabel, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen)
@@ -140,7 +141,12 @@ export default function TreePicker({ label, labelExtra, nodes, value, onChange, 
       list.scrollTop = target.offsetTop - list.offsetTop - 8
     }
     const onDown = (e) => !boxRef.current?.contains(e.target) && setOpen(false)
-    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+    }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {

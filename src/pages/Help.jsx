@@ -6,12 +6,12 @@ import { filterHelp } from '../lib/help/filter.js'
 import { STUDENT_HELP } from '../lib/help/student.js'
 import { TUTOR_HELP } from '../lib/help/tutor.js'
 
-// Trang Hỏi đáp (/student/help, /tutor/help): mỗi vai trò chỉ thấy bộ câu hỏi của mình.
+// Trang Hỏi đáp (/student/help, /teacher/help): mỗi vai trò chỉ thấy bộ câu hỏi của mình.
 export default function Help() {
   const { profile } = useAuth()
   const [query, setQuery] = useState('')
   const q = query.trim()
-  const sections = filterHelp(profile.role === 'tutor' ? TUTOR_HELP : STUDENT_HELP, q)
+  const sections = filterHelp(profile.role !== 'student' ? TUTOR_HELP : STUDENT_HELP, q)
   const count = sections.reduce((n, s) => n + s.items.length, 0)
 
   return (

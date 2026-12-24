@@ -5,6 +5,7 @@ const loaders = {
   // Dùng chung cho cả hai vai trò; ít mở nên không tải sẵn
   shared: {
     Help: () => import('./Help.jsx'),
+    JoinGroup: () => import('./JoinGroup.jsx'),
   },
   student: {
     StudentHome: () => import('./student/StudentHome.jsx'),
@@ -27,12 +28,24 @@ const loaders = {
     TutorFeedback: () => import('./tutor/TutorFeedback.jsx'),
     TutorLessonView: () => import('./tutor/TutorLessonView.jsx'),
     LessonEditor: () => import('./tutor/LessonEditor.jsx'),
+    VersionCompare: () => import('./tutor/VersionCompare.tsx'),
+    TeacherOverview: () => import('./tutor/TeacherOverview.jsx'),
+    TeacherGradebook: () => import('./tutor/TeacherGradebook.jsx'),
+    UiKit: () => import('./tutor/UiKit.jsx'),
+  },
+  admin: {
+    AdminUsers: () => import('./admin/AdminUsers.jsx'),
+    AdminStreaks: () => import('./admin/AdminStreaks.jsx'),
+    AdminArchives: () => import('./admin/AdminArchives.jsx'),
   },
 }
 
 export const Pages = Object.fromEntries(
   Object.values(loaders).flatMap((group) => Object.entries(group).map(([name, load]) => [name, lazy(load)]))
 )
+
+// Khung iframe giáo viên mới: chỉ tải ở /preview/teacher hoặc trang đầu giáo viên.
+export const TeacherPreview = lazy(() => import('./tutor/TeacherPreview.jsx'))
 
 // Sau khi đăng nhập, tải sẵn các trang của vai trò đó lúc trình duyệt rảnh,
 // để bấm menu là trang hiện ngay, không phải chờ tải mã.

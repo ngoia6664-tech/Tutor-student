@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext.jsx'
 // Chủ đề "đang học" của học sinh: lưu trên máy chủ (profiles.study_chapter_id), đổi qua RPC set_study_chapter.
 // - Tự đổi khi học sinh mở một bài tập CHƯA NỘP để làm → chủ đề của bài tập đó (trang StudentAssignment).
 // - Học sinh tự bấm "📍 Đánh dấu đang học" ở một chủ đề / bài giảng (components/StudyNowButton.jsx).
-// - Không làm gì thì giữ nguyên chủ đề đã đánh dấu. Gia sư giao bài mới KHÔNG làm đổi.
+// - Không làm gì thì giữ nguyên chủ đề đã đánh dấu. Giáo viên giao bài mới KHÔNG làm đổi.
 // Hồ sơ trong AuthContext chỉ tải lúc đăng nhập, nên giá trị đổi trong phiên giữ ở đây (theo từng tài khoản).
 let local = { userId: null, id: undefined }
 const listeners = new Set()

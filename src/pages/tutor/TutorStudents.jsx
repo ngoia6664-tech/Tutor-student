@@ -5,11 +5,13 @@ import { supabase, unwrap } from '../../lib/supabase.js'
 import { fetchStudentStats } from '../../lib/studentReport.js'
 import { viNum } from '../../lib/exam.js'
 import { useAsync } from '../../lib/useAsync.js'
-import { errMsg } from '../../lib/errors.js'
-import { fetchGroupRows, fetchStudents, renameGroup, saveGroupNote } from '../../lib/students.js'
-import { buildGroups, groupLabel, summarizeGroup } from '../../lib/studentGroups.js'
-import { buildBackup, downloadBackup, fetchStreaks, parseBackup, restoreStreaks } from '../../lib/streakBackup.js'
+import { errMsg, requireRows } from '../../lib/errors.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { askConfirm, notifyDone, notifyError } from '../../lib/dialog.js'
+import { createGroup, fetchGroupRows, fetchStudents, moveStudent, removeStudentFromClass, renameGroup, updateGroupNote } from '../../lib/students.js'
+import GroupInvite from '../../components/groups/GroupInvite.jsx'
+import { buildGroups, groupLabel, summarizeGroup } from '../../lib/studentGroups.js'
+import { fetchStreaks } from '../../lib/streakBackup.js'
 import { matchTitle } from '../../lib/format.js'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
@@ -40,7 +42,8 @@ export default function TutorStudents() {
   const [viewMode, setViewMode] = useRemembered('tutor-students-view', 'groups', (v) => v === 'groups' || v === 'students')
 
   const [editing, setEditing] = useState(null) // học sinh đang sửa
-  const [editGroup, setEditGroup] = useState(/** @type {{ name: string, note: string } | null} */ (null)) // nhóm đang sửa
+  const [editGroup, setEditGroup] = useState(/** @type {{ id?: string | null, name: string, note: string } | null} */ (null)) // nhóm đang sửa
+  const [invite, setInvite] = useState(/** @type {any} */ (null)) // nhóm đang mở thẻ mời
 
   const { data, loading, error, reload } = useAsync(async () => {
     const [students, stats, streaks, rows] = await Promise.all([
@@ -53,8 +56,13 @@ export default function TutorStudents() {
   }, [])
 
   const students = data?.students || []
-  const blocks = (data?.groups || []).map((g) => ({ key: g.name, title: groupLabel(g.name), note: g.note, name: g.name, list: g.students }))
-  if (data?.ungrouped.length) blocks.push({ key: NONE, title: 'Chưa xếp nhóm', note: '', name: '', list: data.ungrouped })
+  const blocks = (data?.groups || []).map((g) => ({ key: g.name, title: groupLabel(g.name), note: g.note, name: g.name, id: g.id, joinCode: g.joinCode, list: g.students }))
+  if (data?.ungrouped.length) blocks.push({ key: NONE, title: 'Chưa xếp nhóm', note: '', name: '', id: null, joinCode: '', list: data.ungrouped })
+  // Nhóm nhớ từ lần trước không còn (đổi tên / xóa / nhóm của tài khoản khác): về "Tất cả", không lọc ra 0 học sinh
+  const groupGone = Boolean(data) && group !== 'all' && !(group === NONE ? data.ungrouped.length : data.groups.some((g) => g.name === group))
+  useEffect(() => {
+    if (groupGone) setGroup('all')
+  }, [groupGone, setGroup])
 
   // Danh sách các nhóm định dạng cho CustomSelect (có ô tìm kiếm nhanh nếu có 100 nhóm)
   const groupOptions = useMemo(() => {
@@ -183,6 +191,39 @@ export default function TutorStudents() {
     setGroup('all')
   }
 
+  const handleRemoveFromGroup = async (s) => {
+    const ok = await askConfirm({
+      title: `Bỏ ${s.full_name || 'học sinh'} khỏi nhóm?`,
+      message: `Học sinh sẽ chuyển sang mục "Chưa xếp nhóm". Kết quả học tập và bài tập đã giao vẫn được giữ nguyên.`,
+      confirmText: 'Bỏ khỏi nhóm',
+    })
+    if (!ok) return
+    try {
+      await moveStudent(s.id, null)
+      notifyDone({ title: 'Đã bỏ khỏi nhóm', say: `${s.full_name || 'Học sinh'} đã được chuyển về Chưa xếp nhóm.` })
+      reload()
+    } catch (e) {
+      notifyError('Chưa bỏ được khỏi nhóm', errMsg(e))
+    }
+  }
+
+  const handleRemoveFromClass = async (s) => {
+    const ok = await askConfirm({
+      title: `Xóa ${s.full_name || 'học sinh'} khỏi lớp của bạn?`,
+      message: `Học sinh này sẽ không còn trong danh sách lớp của bạn. Tài khoản học sinh không bị xóa.`,
+      confirmText: 'Xóa khỏi lớp',
+      danger: true,
+    })
+    if (!ok) return
+    try {
+      await removeStudentFromClass(s.id)
+      notifyDone({ title: 'Đã xóa khỏi lớp', say: `${s.full_name || 'Học sinh'} không còn trong lớp của bạn.` })
+      reload()
+    } catch (e) {
+      notifyError('Chưa xóa được khỏi lớp', errMsg(e))
+    }
+  }
+
   return (
     <div className="students-page">
       <TutorOnboarding />
@@ -190,10 +231,6 @@ export default function TutorStudents() {
         <h1>
           <span className="title-icon"><Icon name="users" /></span>Học sinh <span className="muted small">({count(students.length)})</span>
         </h1>
-        {/* Dựng sẵn từ đầu (khóa khi chưa có dữ liệu) để không bật ra đẩy bố cục */}
-        <div inert={!data} className={data ? undefined : 'is-pending'}>
-          <StreakBackupButtons students={students} onRestored={reload} />
-        </div>
       </div>
 
       {/* Toolbar dựng ngay khi mở trang (khóa mờ lúc chờ dữ liệu): lưới thẻ có chỗ cố định, không bị đẩy xuống */}
@@ -306,12 +343,18 @@ export default function TutorStudents() {
         <GroupForm
           group={editGroup}
           onCancel={() => setEditGroup(null)}
-          onSaved={() => {
+          onSaved={(created) => {
             setEditGroup(null)
             reload()
+            if (created) {
+              setInvite(created)
+              if (created.name) setGroup(created.name)
+            }
           }}
         />
       )}
+
+      {invite && <GroupInvite group={invite} onClose={() => setInvite(null)} onChanged={reload} />}
 
       {editing && (
         <EditStudent
@@ -327,15 +370,15 @@ export default function TutorStudents() {
       {loading && !shells && <Loading />}
       <ErrorBox message={error} onRetry={reload} />
 
-      {!loading && !error && students.length === 0 && (
+      {!loading && !error && students.length === 0 && blocks.length === 0 && (
         <div className="empty">
-          Chưa có học sinh. Tạo tài khoản học sinh trong Supabase Dashboard &gt; Authentication &gt; Users (xem README), rồi tải lại trang.
+          Chưa có học sinh nào. Thầy cô bấm &ldquo;Nhóm mới&rdquo; ở trên để tạo nhóm và gửi mã mời cho học sinh nhé!
         </div>
       )}
 
-      {!loading && !error && students.length > 0 && filteredStudents.length === 0 && (
+      {!loading && !error && !detail && filteredBlocks.length === 0 && (
         <div className="empty">
-          Không tìm thấy học sinh nào phù hợp bộ lọc.{' '}
+          Không tìm thấy học sinh hoặc nhóm nào phù hợp bộ lọc.{' '}
           <button type="button" className="btn btn-ghost btn-small" onClick={resetFilters} style={{ marginTop: '0.5rem' }}>
             Xóa bộ lọc
           </button>
@@ -345,7 +388,7 @@ export default function TutorStudents() {
       {/* ========================================================
           HAI CHẾ ĐỘ: NHÓM (khối nhóm, bấm vào xem em trong nhóm) / HỌC SINH (mọi em, chia khung theo nhóm)
           ======================================================== */}
-      {(shells || (!loading && !error && data && filteredStudents.length > 0)) && (
+      {(shells || (!loading && !error && data && (detail || filteredBlocks.length > 0 || filteredStudents.length > 0))) && (
         // is-list: chế độ Học sinh / trong một nhóm — khung + từng dòng rõ dần khi dữ liệu về (styles/dash-intro.css)
         <section className={`group-block${!shells && (detail || viewMode === 'students') ? ' is-list' : ''}`}>
           {shells ? (
@@ -363,6 +406,9 @@ export default function TutorStudents() {
               data={data}
               onEditStudent={setEditing}
               onEditGroup={setEditGroup}
+              onInvite={setInvite}
+              onRemoveFromGroup={handleRemoveFromGroup}
+              onRemoveFromClass={handleRemoveFromClass}
               onBack={() => setGroup('all')}
             />
           ) : viewMode === 'groups' ? (
@@ -378,7 +424,39 @@ export default function TutorStudents() {
                     <span className="group-card-icon">
                       <Icon name={b.key === NONE ? 'inbox' : 'users'} size={20} />
                     </span>
-                    <span className="group-badge-count">{b.matchingList.length} em</span>
+                    <div className="row" style={{ gap: '0.4rem', alignItems: 'center' }}>
+                      {b.joinCode && (
+                        <span
+                          className="badge badge-primary"
+                          style={{ fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.04em' }}
+                          title={`Mã mời nhóm: ${b.joinCode}`}
+                        >
+                          Mã: {b.joinCode}
+                        </span>
+                      )}
+                      {b.id && (
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          className="btn btn-small btn-primary"
+                          style={{ padding: '0.2rem 0.6rem', fontSize: '0.78rem' }}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setInvite(b)
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.stopPropagation()
+                              setInvite(b)
+                            }
+                          }}
+                          title="Mời học sinh vào nhóm này"
+                        >
+                          <Icon name="users" size={14} /> Mời
+                        </span>
+                      )}
+                      <span className="group-badge-count">{b.matchingList.length} em</span>
+                    </div>
                   </div>
                   <strong className="group-card-title">{b.title}</strong>
                   {b.note && <span className="group-card-note">{b.note}</span>}
@@ -411,6 +489,9 @@ export default function TutorStudents() {
                 data={data}
                 onEditStudent={setEditing}
                 onEditGroup={setEditGroup}
+                onInvite={setInvite}
+                onRemoveFromGroup={handleRemoveFromGroup}
+                onRemoveFromClass={handleRemoveFromClass}
                 onOpen={() => setGroup(b.key)}
               />
             ))
@@ -436,9 +517,13 @@ function GroupForm({ group, onCancel, onSaved }) {
     setSaving(true)
     setError(null)
     try {
-      if (!isNew && n !== group.name) await renameGroup(group.name, n)
-      await saveGroupNote(n, note.trim())
-      onSaved()
+      let created = null
+      if (isNew) created = await createGroup(n, note.trim())
+      else {
+        if (n !== group.name) await renameGroup(group.id, n)
+        await updateGroupNote(group.id, note.trim())
+      }
+      onSaved(created)
     } catch (err) {
       setError(errMsg(err))
     } finally {
@@ -473,58 +558,9 @@ function GroupForm({ group, onCancel, onSaved }) {
   )
 }
 
-function StreakBackupButtons({ students, onRestored }) {
-  const [busy, setBusy] = useState(false)
-
-  const backup = async () => {
-    setBusy(true)
-    try {
-      downloadBackup(buildBackup(students, await fetchStreaks()))
-      notifyDone({ title: 'Đã tải file sao lưu chuỗi', message: 'Hãy giữ file này trước khi đổi cơ sở dữ liệu.' })
-    } catch (err) {
-      notifyError('Chưa sao lưu được chuỗi', errMsg(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const restore = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ''
-    if (!file) return
-    setBusy(true)
-    try {
-      const rows = parseBackup(await file.text())
-      const ok = await askConfirm({
-        title: 'Khôi phục chuỗi từ file?',
-        message: `Đặt lại chuỗi của ${rows.length} học sinh theo file. Chuỗi hiện tại sẽ bị thay.`,
-        confirmText: 'Khôi phục',
-      })
-      if (!ok) return
-      const { done, failed } = await restoreStreaks(rows)
-      onRestored()
-      notifyDone({ title: 'Đã khôi phục chuỗi', message: failed ? `${done} học sinh xong, ${failed} lỗi (học sinh không còn tồn tại?).` : `${done} học sinh.` })
-    } catch (err) {
-      notifyError('Chưa khôi phục được chuỗi', errMsg(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="row" style={{ gap: '0.5rem' }}>
-      <button type="button" className="btn btn-small" onClick={backup} disabled={busy}>
-        🔥 Sao lưu chuỗi
-      </button>
-      <label className="btn btn-small" aria-disabled={busy}>
-        Khôi phục chuỗi
-        <input type="file" accept="application/json,.json" onChange={restore} disabled={busy} hidden />
-      </label>
-    </div>
-  )
-}
-
 export function EditStudent({ student, onCancel, onSaved }) {
+  // Anh chốt 18/11: giáo viên không sửa hồ sơ (tên, lớp, môn) — RLS chỉ cho admin; giáo viên chỉ đổi nhóm / xóa khỏi lớp
+  const isAdmin = useAuth().profile?.role === 'admin'
   const [form, setForm] = useState({
     full_name: student.full_name || '',
     group_name: student.group_name || '',
@@ -541,23 +577,34 @@ export function EditStudent({ student, onCancel, onSaved }) {
     setSaving(true)
     setError(null)
     try {
-      unwrap(
-        await supabase
-          .from('profiles')
-          .update({
-            full_name: form.full_name.trim(),
-            group_name: form.group_name.trim() || null,
-            grade: form.grade ? Number(form.grade) : null,
-            subjects: form.subjects
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
-          })
-          .eq('id', student.id)
-      )
+      // Nhóm: chọn nhóm có sẵn hoặc gõ tên mới (tạo nhóm rồi xếp em vào)
+      const gName = form.group_name.trim()
+      if (gName !== (student.group_name || '')) {
+        const found = (groupRows || []).find((g) => g.name.toLowerCase() === gName.toLowerCase())
+        const gid = !gName ? null : found ? found.id : (await createGroup(gName, '')).id
+        await moveStudent(student.id, gid)
+      }
+      if (isAdmin)
+        requireRows(
+          unwrap(
+            await supabase
+              .from('profiles')
+              .update({
+                full_name: form.full_name.trim(),
+                grade: form.grade ? Number(form.grade) : null,
+                subjects: form.subjects
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+              })
+              .eq('id', student.id)
+              .select('id')
+          ),
+          'Không lưu được hồ sơ (không có quyền hoặc học sinh đã bị xóa).'
+        )
       onSaved()
     } catch (err) {
-      setError(errMsg(err))
+      notifyError('Chưa lưu được', errMsg(err))
     } finally {
       setSaving(false)
     }
@@ -565,12 +612,14 @@ export function EditStudent({ student, onCancel, onSaved }) {
 
   return (
     <form className="card" onSubmit={save}>
-      <h2>Sửa học sinh</h2>
+      <h2>{isAdmin ? 'Sửa học sinh' : `Nhóm của ${student.full_name || 'học sinh'}`}</h2>
       <ErrorBox message={error} />
-      <label className="field">
-        <span>Họ tên</span>
-        <input type="text" value={form.full_name} onChange={set('full_name')} required />
-      </label>
+      {isAdmin && (
+        <label className="field">
+          <span>Họ tên</span>
+          <input type="text" value={form.full_name} onChange={set('full_name')} required />
+        </label>
+      )}
       <div className="grid-2">
         <label className="field">
           <span>Nhóm</span>
@@ -581,40 +630,103 @@ export function EditStudent({ student, onCancel, onSaved }) {
             ))}
           </datalist>
         </label>
-        <div className="field">
-          <span>Lớp</span>
-          <CustomSelect
-            value={form.grade}
-            onChange={(val) => setForm({ ...form, grade: val })}
-            options={[
-              { value: '', label: '— chưa có —' },
-              ...[6, 7, 8, 9, 10, 11, 12].map((g) => ({ value: String(g), label: `Lớp ${g}` })),
-            ]}
-            placeholder="— chưa có —"
-            ariaLabel="Khối lớp"
-          />
-        </div>
+        {isAdmin && (
+          <div className="field">
+            <span>Lớp</span>
+            <CustomSelect
+              value={form.grade}
+              onChange={(val) => setForm({ ...form, grade: val })}
+              options={[
+                { value: '', label: '— chưa có —' },
+                ...[6, 7, 8, 9, 10, 11, 12].map((g) => ({ value: String(g), label: `Lớp ${g}` })),
+              ]}
+              placeholder="— chưa có —"
+              ariaLabel="Khối lớp"
+            />
+          </div>
+        )}
       </div>
-      <label className="field">
-        <span>Môn (cách nhau bằng dấu phẩy)</span>
-        <input type="text" value={form.subjects} onChange={set('subjects')} placeholder="Vật lý" />
-      </label>
-      <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={saving}>
-          <Icon name="save" />
-          {saving ? 'Đang lưu...' : 'Lưu'}
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>
-          <Icon name="close" />
-          Hủy
-        </button>
+      {isAdmin && (
+        <label className="field">
+          <span>Môn (cách nhau bằng dấu phẩy)</span>
+          <input type="text" value={form.subjects} onChange={set('subjects')} placeholder="Vật lý" />
+        </label>
+      )}
+      <div className="row row-between" style={{ marginTop: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div className="row">
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            <Icon name="save" />
+            {saving ? 'Đang lưu...' : 'Lưu'}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>
+            <Icon name="close" />
+            Hủy
+          </button>
+        </div>
+        <div className="row" style={{ gap: '0.5rem' }}>
+          {student.group_name && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              disabled={saving}
+              onClick={async () => {
+                const ok = await askConfirm({
+                  title: `Bỏ ${student.full_name || 'học sinh'} khỏi nhóm?`,
+                  message: 'Học sinh sẽ chuyển sang danh sách Chưa xếp nhóm.',
+                  confirmText: 'Bỏ khỏi nhóm',
+                })
+                if (!ok) return
+                setSaving(true)
+                try {
+                  await moveStudent(student.id, null)
+                  notifyDone({ title: 'Đã bỏ khỏi nhóm' })
+                  onSaved()
+                } catch (e) {
+                  setError(errMsg(e))
+                  setSaving(false)
+                }
+              }}
+            >
+              Bỏ khỏi nhóm
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            style={{ color: 'var(--danger, #ef4444)' }}
+            disabled={saving}
+            onClick={async () => {
+              const ok = await askConfirm({
+                title: `Xóa ${student.full_name || 'học sinh'} khỏi lớp của bạn?`,
+                message: 'Học sinh này sẽ không còn trong danh sách lớp của bạn nữa.',
+                confirmText: 'Xóa khỏi lớp',
+                danger: true,
+              })
+              if (!ok) return
+              setSaving(true)
+              try {
+                await removeStudentFromClass(student.id)
+                notifyDone({ title: 'Đã xóa khỏi lớp' })
+                onSaved()
+              } catch (e) {
+                setError(errMsg(e))
+                setSaving(false)
+              }
+            }}
+          >
+            <Icon name="trash" size={14} /> Xóa khỏi lớp
+          </button>
+        </div>
       </div>
     </form>
   )
 }
 
 /** Một học sinh = một dòng gọn, cả dòng bấm được (mở hồ sơ). Chỉ hiện số đáng chú ý: chờ chấm, quá hạn, chuỗi. */
-const StudentRow = memo(function StudentRow(/** @type {{ s: any, data: any, onEdit: (s: any) => void }} */ { s, data, onEdit }) {
+const StudentRow = memo(function StudentRow(
+  /** @type {{ s: any, data: any, onEdit: (s: any) => void, onRemoveFromGroup?: (s: any) => void }} */
+  { s, data, onEdit, onRemoveFromGroup }
+) {
   const st = data.stats[s.id] || { total: 0, overdue: 0, done: 0, checked: 0, avg: null }
   const streak = data.streakById.get(s.id)
   const info = [s.grade ? `Lớp ${s.grade}` : '', s.subjects?.join(', ')].filter(Boolean).join(' · ')
@@ -623,7 +735,7 @@ const StudentRow = memo(function StudentRow(/** @type {{ s: any, data: any, onEd
       <div className="student-row-main">
         <span className="student-initial student-row-avatar">{(s.full_name || '?').trim().charAt(0)}</span>
         <span className="student-row-text">
-          <Link to={`/tutor/students/${s.id}`} className="student-row-name" title={s.full_name}>
+          <Link to={`/teacher/students/${s.id}`} className="student-row-name" title={s.full_name}>
             {s.full_name || '(chưa đặt tên)'}
           </Link>
           {info && <span className="student-row-info">{info}</span>}
@@ -636,17 +748,37 @@ const StudentRow = memo(function StudentRow(/** @type {{ s: any, data: any, onEd
         {st.overdue > 0 && <span className="badge badge-danger">{st.overdue} quá hạn</span>}
         {streak > 0 && <span>🔥 {streak}</span>}
       </div>
-      <button type="button" className="btn btn-small btn-ghost student-row-edit" onClick={() => onEdit(s)} title="Sửa thông tin" aria-label={`Sửa ${s.full_name || 'học sinh'}`}>
-        <Icon name="edit" />
-      </button>
+      <div className="row" style={{ gap: '0.3rem', alignItems: 'center' }}>
+        <button
+          type="button"
+          className="btn btn-small btn-ghost student-row-edit"
+          onClick={() => onEdit(s)}
+          title="Sửa thông tin"
+          aria-label={`Sửa ${s.full_name || 'học sinh'}`}
+        >
+          <Icon name="edit" />
+        </button>
+        {s.group_name && onRemoveFromGroup && (
+          <button
+            type="button"
+            className="btn btn-small btn-ghost"
+            style={{ color: 'var(--muted)', padding: '0.2rem 0.4rem' }}
+            onClick={() => onRemoveFromGroup(s)}
+            title="Bỏ học sinh khỏi nhóm này (chuyển về Chưa xếp nhóm)"
+            aria-label={`Bỏ ${s.full_name || 'học sinh'} khỏi nhóm`}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </div>
     </div>
   )
 })
 
 /** Khung viền mỏng của một nhóm: tiêu đề + các dòng học sinh. onBack: đang xem riêng một nhóm; onOpen: mở riêng nhóm này. */
 function GroupFrame(
-  /** @type {{ block: any, list: any[], data: any, onEditStudent: (s: any) => void, onEditGroup: (g: { name: string, note: string }) => void, onOpen?: () => void, onBack?: () => void }} */
-  { block, list, data, onEditStudent, onEditGroup, onOpen, onBack }
+  /** @type {{ block: any, list: any[], data: any, onEditStudent: (s: any) => void, onEditGroup: (g: { id?: string | null, name: string, note: string }) => void, onInvite: (g: any) => void, onRemoveFromGroup?: (s: any) => void, onRemoveFromClass?: (s: any) => void, onOpen?: () => void, onBack?: () => void }} */
+  { block, list, data, onEditStudent, onEditGroup, onInvite, onRemoveFromGroup, onOpen, onBack }
 ) {
   return (
     <div className="group-frame">
@@ -669,8 +801,13 @@ function GroupFrame(
               Vào nhóm →
             </button>
           )}
+          {block.id && (
+            <button type="button" className="btn btn-small btn-primary" onClick={() => onInvite(block)} title="Mã và QR mời học sinh vào nhóm">
+              <Icon name="users" size={14} /> Mời vào nhóm
+            </button>
+          )}
           {block.name && (
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => onEditGroup({ name: block.name, note: block.note })} title="Sửa nhóm">
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => onEditGroup({ id: block.id, name: block.name, note: block.note })} title="Sửa nhóm">
               <Icon name="edit" size={14} /> Sửa
             </button>
           )}
@@ -678,11 +815,29 @@ function GroupFrame(
       </div>
       {block.note && <p className="group-note">{block.note}</p>}
       {list.length === 0 ? (
-        <p className="muted small">Chưa có học sinh nào trong nhóm này.</p>
+        <div className="empty" style={{ margin: '1.5rem 0', textAlign: 'center' }}>
+          <p className="muted">Nhóm này chưa có học sinh nào.</p>
+          {block.id && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onInvite(block)}
+              style={{ marginTop: '0.6rem' }}
+            >
+              <Icon name="users" /> Mời học sinh vào nhóm ngay
+            </button>
+          )}
+        </div>
       ) : (
         <div className="student-rows">
           {list.map((s) => (
-            <StudentRow key={s.id} s={s} data={data} onEdit={onEditStudent} />
+            <StudentRow
+              key={s.id}
+              s={s}
+              data={data}
+              onEdit={onEditStudent}
+              onRemoveFromGroup={block.key !== NONE ? onRemoveFromGroup : undefined}
+            />
           ))}
         </div>
       )}

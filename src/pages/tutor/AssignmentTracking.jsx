@@ -14,18 +14,38 @@ import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
 import Markdown from '../../components/Markdown.jsx'
 import ImageGallery from '../../components/ImageGallery.jsx'
-import { DueBadge, StatusBadge, TypeBadge } from '../../components/Badges.jsx'
+import { DueBadge, SharedBadge, StatusBadge, TypeBadge } from '../../components/Badges.jsx'
+import { OldVersionStrip } from '../../components/VersionBanner.jsx'
+import { canEditOwned } from '../../lib/chapters.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import Icon from '../../components/Icon.jsx'
 import { askConfirm, confirmDelete, notifyDeleted, notifyDone } from '../../lib/dialog.js'
 import AnswerKey from '../../components/AnswerKey.jsx'
 import ResultProgress from '../../components/ResultProgress.jsx'
-import { NOTE_LABEL, saveAnswerNotes } from '../../lib/answerNotes.js'
+import { NOTE_LABEL } from '../../lib/answerNotes.js'
+import { gradeAccessNote } from '../../lib/teacherData/gradeAccess'
+import { suggestedScore } from '../../lib/teacherData/grading'
 import { PartHeading, PointsBadge } from '../../components/ExamParts.jsx'
-import { examStructure, examSummary, groupExercises, minutesUsed, questionLabels, viNum } from '../../lib/exam.js'
+import { examStructure, examSummary, groupExercises, laterExamPublishAt, minutesUsed, questionLabels, viNum } from '../../lib/exam.js'
 import { retryScore } from '../../lib/retries.js'
 import ContextPanel from '../../components/ContextPanel.jsx'
 import ListLink, { RESTORE } from '../../components/ListLink.jsx'
-import { listUrl } from '../../lib/navMemory.js'
+import { useCrumb } from '../../lib/crumbs.js'
+import { listUrl, useRemembered } from '../../lib/navMemory.js'
+import {
+  examAnswersOpen,
+  examErrorMessage,
+  examExtend,
+  examRoster,
+  examSaveGrade,
+  examStateLabel,
+  formatTimeVN,
+  missingExamFallback,
+  readExamSettings,
+  readHeldFeedback,
+  setExamSchedule,
+  trimExamReason,
+} from '../../lib/examApi.js'
 
 const STATUS_ORDER = { done: 0, todo: 1, checked: 2 }
 
@@ -33,17 +53,44 @@ const STATUS_ORDER = { done: 0, todo: 1, checked: 2 }
 export default function AssignmentTracking() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { profile } = useAuth()
   const [actionError, setActionError] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
   // Vào từ trang một học sinh / thông báo (?hs=<id>): mở thẳng bài làm của bạn đó thay vì bạn đầu danh sách
   const [params] = useSearchParams()
   const fromStudent = params.get('hs')
-  const [picked, setPicked] = useState(fromStudent) // student_id đang chấm; null = học sinh đầu danh sách
-  useEffect(() => setPicked(fromStudent), [id, fromStudent])
+  // student_id đang chấm; null = học sinh đầu danh sách. Nhớ trong phiên: đổi tab rồi quay lại vẫn đúng em đang chấm dở (C2-1)
+  const [picked, setPicked] = useRemembered(`grade-pick:${id}`, fromStudent, (v) => v === null || typeof v === 'string')
+  useEffect(() => {
+    if (fromStudent) setPicked(fromStudent)
+  }, [id, fromStudent])
   const cardRef = useRef(null)
 
-  const { data, loading, error, reload } = useAsync(() => fetchAssignmentFull(id), [id])
+  const { data, loading, error, reload } = useAsync(async () => {
+    const [full, access, examSettings] = await Promise.all([
+      fetchAssignmentFull(id),
+      supabase.from('assignment_recipients').select('student_id, grade_access').eq('assignment_id', id).then(unwrap),
+      readExamSettings(id).catch(missingExamFallback(null)),
+    ])
+    const gradeAccessByStudent = new Map(access.map((row) => [row.student_id, row.grade_access]))
+    let rosterRows = []
+    let answersOpen = null
+    const heldFeedbackByStudent = {}
+    if (examSettings) {
+      const [rosterRes, heldRes] = await Promise.all([
+        examRoster(id).catch(missingExamFallback([])),
+        readHeldFeedback(id).catch(missingExamFallback([])),
+      ])
+      rosterRows = rosterRes || []
+      if (heldRes.length) answersOpen = await examAnswersOpen(id).catch(missingExamFallback(null))
+      for (const row of heldRes || []) {
+        ;(heldFeedbackByStudent[row.student_id] ??= []).push(row)
+      }
+    }
+    return { ...full, gradeAccessByStudent, examSettings, examRoster: rosterRows, heldFeedbackByStudent, answersOpen }
+  }, [id])
+  useCrumb(data?.assignment?.title) // tên bài cho dải đường đi của khung giáo viên mới
 
   // Khi tải lại sau lúc chấm, giữ dữ liệu cũ trên màn hình thay vì hiện loading
   if (loading && !data) return <Loading />
@@ -51,11 +98,12 @@ export default function AssignmentTracking() {
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <ListLink to="/tutor/assignments">← Về danh sách bài tập</ListLink>
+        <ListLink to="/teacher/assignments">← Về danh sách bài tập</ListLink>
       </div>
     )
 
   const { assignment: a, exercises, recipients } = data
+  const editable = canEditOwned(a, profile) // bài Kho chung: giáo viên chấm + giao được, không sửa / xóa
   // Bài chờ chấm lên đầu
   const sorted = [...recipients].sort(
     (x, y) => STATUS_ORDER[x.status] - STATUS_ORDER[y.status] || (x.student?.full_name || '').localeCompare(y.student?.full_name || '')
@@ -78,7 +126,7 @@ export default function AssignmentTracking() {
     setActionError(null)
     try {
       await deleteAssignment(a.id)
-      navigate(listUrl('/tutor/assignments'), { replace: true, state: RESTORE })
+      navigate(listUrl('/teacher/assignments'), { replace: true, state: RESTORE })
       notifyDeleted('bài tập')
     } catch (e) {
       setActionError(errMsg(e))
@@ -89,16 +137,17 @@ export default function AssignmentTracking() {
   return (
     <div>
       {backStudent ? (
-        <Link to={`/tutor/students/${fromStudent}`} className="small">
+        <Link to={`/teacher/students/${fromStudent}`} className="small">
           ← Về {backStudent.student?.full_name || 'học sinh'}
         </Link>
       ) : (
-        <ListLink to="/tutor/assignments" className="small">
+        <ListLink to="/teacher/assignments" className="small">
           ← Danh sách bài tập
         </ListLink>
       )}
       <div className="card" style={{ marginTop: '0.5rem' }}>
         <h1>{a.title}</h1>
+        <OldVersionStrip item={a} kind="assignment" />
         <div className="row" style={{ marginBottom: '0.5rem' }}>
           {a.is_exam && <span className="badge badge-new">Đề thi · thang THPT</span>}
           {a.is_exam && (
@@ -116,17 +165,35 @@ export default function AssignmentTracking() {
           <span className="badge badge-ok">{counts.checked} đã chấm</span>
         </div>
         <div className="row">
-          <Link className="btn btn-small" to={`/tutor/assignments/${a.id}/edit`}>
-            <Icon name="edit" />
-            Sửa bài
-          </Link>
-          <button type="button" className="btn btn-small btn-danger" onClick={handleDelete} disabled={deleting}>
-            <Icon name="trash" />
-            {deleting ? 'Đang xóa...' : 'Xóa bài'}
-          </button>
+          {editable ? (
+            <>
+              <Link className="btn btn-small" to={`/teacher/assignments/${a.id}/edit`}>
+                <Icon name="edit" />
+                Sửa bài
+              </Link>
+              <button type="button" className="btn btn-small btn-danger" onClick={handleDelete} disabled={deleting}>
+                <Icon name="trash" />
+                {deleting ? 'Đang xóa...' : 'Xóa bài'}
+              </button>
+            </>
+          ) : (
+            <SharedBadge />
+          )}
         </div>
         <ErrorBox message={actionError} />
       </div>
+
+      {/* Lịch & bảng trạng thái Kiểm tra chung (EP7) */}
+      {data.examSettings && (
+        <ExamRosterPanel
+          assignment={a}
+          examSettings={data.examSettings}
+          roster={data.examRoster || []}
+          recipients={recipients}
+          editable={editable}
+          onChanged={reload}
+        />
+      )}
 
       {/* Đáp án đặt trên khung chấm: kéo xuống đáy trang là gặp ngay ô cho điểm */}
       {a.is_exam && <ExamStructureNote exercises={exercises} />}
@@ -134,7 +201,8 @@ export default function AssignmentTracking() {
 
       {recipients.length === 0 ? (
         <div className="empty">
-          Bài này chưa giao cho ai. <Link to={`/tutor/assignments/${a.id}/edit`}>Chọn học sinh</Link>
+          Bài này chưa giao cho ai.{' '}
+          {editable ? <Link to={`/teacher/assignments/${a.id}/edit`}>Chọn học sinh</Link> : <>Bấm <b>Giao</b> ở trang Chấm bài để chọn học sinh.</>}
         </div>
       ) : (
         <>
@@ -143,12 +211,17 @@ export default function AssignmentTracking() {
             <GradeCard
               key={current.student_id}
               rec={current}
+              access={data.gradeAccessByStudent.get(current.student_id)}
+              allowReopen={profile?.role === 'teacher'}
               exercises={exercises}
               isExam={!!a.is_exam}
               limit={a.is_exam ? a.time_limit_minutes : null}
               answers={data.answersByStudent[current.student_id] || {}}
               retries={data.retriesByStudent[current.student_id] || []}
               notes={data.notesByStudent[current.student_id] || {}}
+              heldFeedback={data.heldFeedbackByStudent?.[current.student_id] || []}
+              answersOpen={data.answersOpen}
+              closesAt={data.examSettings?.closes_at}
               onChanged={() => {
                 // Chấm xong danh sách sắp xếp lại: giữ nguyên học sinh đang xem
                 setPicked(current.student_id)
@@ -272,15 +345,16 @@ const SheetQuestion = memo(function SheetQuestion({ ex, no, a, studentId, isExam
       {showKey && ex.correct == null && !ex.answer_md && !ex.method_md && (
         <p className="muted small">Câu này chưa nhập đáp án.</p>
       )}
-      <label className="field teacher-note-field">
+      {(onNote || note) && <label className="field teacher-note-field">
         <span>{NOTE_LABEL}</span>
         <textarea
           rows={note ? 2 : 1}
           value={note}
-          onChange={(e) => onNote(ex.id, e.target.value)}
+          readOnly={!onNote}
+          onChange={onNote ? (e) => onNote(ex.id, e.target.value) : undefined}
           placeholder="Lời phê cho câu này (học sinh sẽ thấy)"
         />
-      </label>
+      </label>}
     </div>
   )
 })
@@ -297,12 +371,230 @@ function ExamStructureNote({ exercises }) {
   )
 }
 
-function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: savedNotes, onChanged }) {
+function toDatetimeLocal(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function buildChangedNotes(notes, savedNotes) {
+  const out = {}
+  let changed = false
+  const keys = new Set([...Object.keys(savedNotes || {}), ...Object.keys(notes || {})])
+  for (const key of keys) {
+    const next = String(notes?.[key] ?? '').trim()
+    const prev = String(savedNotes?.[key] ?? '').trim()
+    if (next !== prev) {
+      out[key] = next
+      changed = true
+    }
+  }
+  return changed ? out : null
+}
+
+// Bảng trạng thái Kiểm tra chung (exam_roster) + Gia hạn + Chọn giờ công bố đáp án (EP7)
+// eslint-disable-next-line react-refresh/only-export-components
+export function ExamRosterPanel({ assignment, examSettings, roster, recipients, editable, onChanged }) {
+  const nameByStudent = useMemo(
+    () => new Map((recipients || []).map((r) => [r.student_id, r.student?.full_name || '(đã xóa)'])),
+    [recipients]
+  )
+  const configuredPublishTs = examSettings?.answers_publish_at
+  const savedPublishInput = toDatetimeLocal(configuredPublishTs)
+  const [editedPublishInput, setEditedPublishInput] = useState(null)
+  const publishInput = editedPublishInput ?? savedPublishInput
+  const [schedBusy, setSchedBusy] = useState(false)
+  const [schedMsg, setSchedMsg] = useState('')
+  const [schedErr, setSchedErr] = useState('')
+
+  const [extendingId, setExtendingId] = useState(null)
+  const [extMinutes, setExtMinutes] = useState('10')
+  const [extReason, setExtReason] = useState('')
+  const [extBusy, setExtBusy] = useState(false)
+  const [extErr, setExtErr] = useState('')
+  const activeIds = new Set(recipients.filter((rec) => rec.status === 'todo').map((rec) => rec.student_id))
+  const extendRow = activeIds.has(extendingId) && roster.find((row) => row.student_id === extendingId)
+  const extendBy = Number(extMinutes)
+  const latestExtension = roster.reduce((max, row) => activeIds.has(row.student_id) && row.extended_until
+    ? Math.max(max, Date.parse(row.extended_until)) : max, 0)
+  const projectedPublish = extendRow && Number.isInteger(extendBy) && extendBy >= 1 && extendBy <= 600
+    ? formatTimeVN(laterExamPublishAt(examSettings.closes_at, configuredPublishTs, latestExtension,
+      Math.max(Date.now(), Date.parse(extendRow.deadline ?? examSettings.closes_at)) + extendBy * 60_000))
+    : ''
+
+  async function savePublishTime(e) {
+    e.preventDefault()
+    setSchedErr('')
+    setSchedMsg('')
+    const chosen = publishInput && publishInput !== savedPublishInput ? new Date(publishInput) : null
+    if (chosen && Number.isNaN(chosen.getTime())) {
+      setSchedErr('Giờ công bố đáp án không hợp lệ.')
+      return
+    }
+    setSchedBusy(true)
+    try {
+      await setExamSchedule(assignment.id, assignment.opens_at, examSettings.closes_at, chosen?.toISOString() ?? null)
+      setEditedPublishInput(null)
+      setSchedMsg('Đã cập nhật giờ công bố đáp án.')
+      onChanged?.()
+    } catch (err) {
+      setSchedErr(examErrorMessage(err))
+    } finally {
+      setSchedBusy(false)
+    }
+  }
+
+  async function submitExtend(e) {
+    e.preventDefault()
+    if (!extendingId) return
+    setExtErr('')
+    const clean = trimExamReason(extReason)
+    if (clean.length < 3) {
+      setExtErr('Hãy ghi lý do gia hạn (ít nhất 3 ký tự).')
+      return
+    }
+    const mins = Number(extMinutes)
+    if (!Number.isInteger(mins) || mins < 1 || mins > 600) {
+      setExtErr('Số phút gia hạn phải từ 1 đến 600.')
+      return
+    }
+    setExtBusy(true)
+    try {
+      await examExtend(assignment.id, extendingId, mins, clean)
+      setExtendingId(null)
+      setExtReason('')
+      onChanged?.()
+    } catch (err) {
+      setExtErr(examErrorMessage(err))
+    } finally {
+      setExtBusy(false)
+    }
+  }
+
+  return (
+    <div className="card" style={{ marginBottom: '1rem' }}>
+      <h2>Kiểm tra chung · Lịch & Trạng thái học sinh</h2>
+      <div className="row small" style={{ marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        {assignment.opens_at && <span>Mở đề: <strong>{formatDateTime(assignment.opens_at)}</strong></span>}
+        {examSettings?.closes_at && <span>Đóng chung: <strong>{formatDateTime(examSettings.closes_at)}</strong></span>}
+        <span>{configuredPublishTs ? (
+          <>Giờ công bố đã đặt: <strong>{formatDateTime(configuredPublishTs)}</strong></>
+        ) : <>Giờ công bố: <strong>mặc định theo máy chủ</strong></>}</span>
+      </div>
+
+      {editable && (
+        <form onSubmit={savePublishTime} className="row" style={{ marginBottom: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span>Giờ công bố đáp án (để trống để giữ cài đặt)</span>
+            <input
+              type="datetime-local"
+              value={publishInput}
+              onChange={(e) => setEditedPublishInput(e.target.value)}
+            />
+          </label>
+          <button type="submit" className="btn btn-small" disabled={schedBusy}>
+            {schedBusy ? 'Đang lưu...' : 'Lưu giờ công bố'}
+          </button>
+          {schedMsg && <span className="small muted">{schedMsg}</span>}
+          {schedErr && <ErrorBox message={schedErr} />}
+        </form>
+      )}
+
+      {(roster || []).length > 0 && (
+        <div style={{ overflowX: 'auto' }}>
+          <table className="table small" style={{ width: '100%' }}>
+            <thead>
+              <tr>
+                <th>Học sinh</th>
+                <th>Trạng thái</th>
+                <th>Hạn làm bài</th>
+                <th>Gia hạn</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roster.map((row) => (
+                <tr key={row.student_id}>
+                  <td>{nameByStudent.get(row.student_id) || row.student_id}</td>
+                  <td>
+                    <span className="badge">{examStateLabel(row.state)}</span>
+                    {row.held_feedback && <span className="muted small"> Đang có nhận xét cất</span>}
+                  </td>
+                  <td>
+                    {row.deadline ? formatDateTime(row.deadline) : '—'}
+                    {row.extension_count > 0 && <span className="muted"> (+{row.extension_count} lần)</span>}
+                  </td>
+                  <td>
+                    {row.can_extend ? (
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => {
+                          setExtendingId(extendingId === row.student_id ? null : row.student_id)
+                          setExtErr('')
+                        }}
+                      >
+                        Gia hạn
+                      </button>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {extendingId && (
+        <form onSubmit={submitExtend} className="alert alert-info" style={{ marginTop: '0.75rem' }}>
+          <p style={{ marginTop: 0 }}>
+            <strong>Gia hạn cho {nameByStudent.get(extendingId) || extendingId}</strong>
+          </p>
+          {projectedPublish && <p>Giờ công bố của lớp sẽ lùi tới {projectedPublish} (dự kiến).</p>}
+          <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label className="field" style={{ marginBottom: 0, maxWidth: '120px' }}>
+              <span>Số phút (1–600)</span>
+              <input
+                type="number"
+                min="1"
+                max="600"
+                value={extMinutes}
+                onChange={(e) => setExtMinutes(e.target.value)}
+              />
+            </label>
+            <label className="field" style={{ marginBottom: 0, flex: '1 1 220px' }}>
+              <span>Lý do gia hạn (ít nhất 3 ký tự)</span>
+              <input
+                type="text"
+                value={extReason}
+                onChange={(e) => setExtReason(e.target.value)}
+                placeholder="Ví dụ: Mất mạng giữa giờ làm bài"
+              />
+            </label>
+            <button type="submit" className="btn btn-primary btn-small" disabled={extBusy}>
+              {extBusy ? 'Đang gia hạn...' : 'Xác nhận gia hạn'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setExtendingId(null)}>
+              Hủy
+            </button>
+          </div>
+          <ErrorBox message={extErr} />
+        </form>
+      )}
+    </div>
+  )
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function GradeCard({ rec, access, allowReopen, exercises, isExam, limit, answers, retries, notes: savedNotes, heldFeedback = [], answersOpen = null, closesAt = null, onChanged }) {
+  const canGrade = access?.canGrade === true
   const used = minutesUsed(rec.started_at, rec.submitted_at)
   const sum = autoSummary(exercises, answers)
   const exam = isExam ? examSummary(exercises, answers) : null
-  // Điểm gợi ý: đề thi = tổng điểm THPT (quy về thang 10 nếu đề không chuẩn); bài thường = tỉ lệ câu đúng × 10, làm tròn 0,25
-  const suggested = exam ? (exam.max === 10 ? exam.got : exam.score10) : sum.autoTotal ? Math.round((sum.correct / sum.autoTotal) * 40) / 4 : null
+  const suggested = suggestedScore(exercises, answers, isExam)
   const answeredCount = Object.keys(answers).length
   // Mở thẳng bài làm khi đã nộp: chọn tên là xem được ngay
   const [showSheet, setShowSheet] = useState(rec.status !== 'todo')
@@ -315,7 +607,15 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
   const [imgLoading, setImgLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [staleAttempt, setStaleAttempt] = useState(false)
   const [saved, setSaved] = useState(false)
+  const latestHeld = heldFeedback?.[0] || null
+
+  async function requireCurrentGradeAccess() {
+    const state = unwrap(await supabase.from('assignment_recipients').select('grade_access')
+      .eq('assignment_id', rec.assignment_id).eq('student_id', rec.student_id).maybeSingle())?.grade_access
+    if (!state?.canGrade) throw new Error(gradeAccessNote(state, true))
+  }
 
   async function toggleImages() {
     if (images) return setImages(null)
@@ -332,8 +632,9 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
 
   async function saveGrade(e) {
     e.preventDefault()
+    if (!canGrade) return setError(gradeAccessNote(access, true))
     const num = score === '' ? null : Number(score)
-    if (num !== null && (Number.isNaN(num) || num < 0)) return setError('Điểm không hợp lệ.')
+    if (num !== null && (Number.isNaN(num) || num < 0 || num > 10)) return setError('Điểm phải nằm trong khoảng từ 0 đến 10.')
     if (
       rec.status === 'todo' &&
       !(await askConfirm({
@@ -346,21 +647,27 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
       return
     setBusy(true)
     setError(null)
+    setStaleAttempt(false)
     setSaved(false)
     try {
-      await saveAnswerNotes(rec.assignment_id, rec.student_id, notes, savedNotes)
-      unwrap(
-        await supabase
-          .from('assignment_recipients')
-          .update({ score: num, feedback: feedback.trim() || null, status: 'checked' })
-          .eq('assignment_id', rec.assignment_id)
-          .eq('student_id', rec.student_id)
-      )
+      await requireCurrentGradeAccess()
+      const changedNotes = buildChangedNotes(notes, savedNotes)
+      await examSaveGrade({
+        assignmentId: rec.assignment_id,
+        studentId: rec.student_id,
+        action: 'grade',
+        attemptNo: rec.attempt_no ?? 0,
+        status: rec.status,
+        score: num,
+        feedback: feedback.trim(),
+        notes: changedNotes,
+      })
       setSaved(true)
       window.dispatchEvent(new Event(SUBMISSIONS_CHANGED))
       onChanged()
     } catch (err) {
-      setError(errMsg(err))
+      if (err?.code === 'P5035') setStaleAttempt(true)
+      setError(examErrorMessage(err))
     } finally {
       setBusy(false)
     }
@@ -369,31 +676,44 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
   // Cho học sinh nộp lại: lưu nhận xét + lời phê từng câu (học sinh vẫn thấy khi sửa bài), xóa ảnh cũ, đưa về trạng thái chưa nộp.
   // Dùng hộp thoại của app: window.confirm bị chặn trong app cài trên điện thoại nên trước đây bấm không có tác dụng.
   async function reopen() {
+    if (!canGrade) return setError(gradeAccessNote(access, true))
+    if (!allowReopen) return setError('Quản trị viên chỉ được ghi điểm và nhận xét.')
+    const afterClose = () => closesAt && Date.now() >= Date.parse(closesAt)
     const ok = await askConfirm({
       title: `Cho ${rec.student?.full_name || 'học sinh'} nộp lại?`,
       message:
-        'Câu trả lời đã gõ/chọn được giữ để học sinh sửa; ảnh nộp kèm sẽ bị xóa. Nhận xét và lời phê từng câu được lưu lại để học sinh xem khi sửa. Lần nộp tới sẽ thành bài chính thức. (Học sinh đã xem đáp án.)',
-      say: 'Cho bạn ấy thêm một cơ hội sửa bài nhé!',
+        'Điểm hiện tại sẽ bị xóa. Câu trả lời đã gõ hoặc chọn được giữ để học sinh sửa. Ảnh cũ được gỡ khỏi bài nộp. Lần nộp tới sẽ thành bài chính thức.'
+        + (closesAt ? ' Nhận xét chung được cất tới giờ công bố.' : '')
+        + (afterClose() ? ' Bài đã qua giờ đóng chung. Hãy kiểm tra hạn của em ở bảng Gia hạn sau khi mở lại.' : ''),
       confirmText: 'Cho nộp lại',
     })
     if (!ok) return
     setBusy(true)
     setError(null)
+    setStaleAttempt(false)
     try {
-      await saveAnswerNotes(rec.assignment_id, rec.student_id, notes, savedNotes)
+      await requireCurrentGradeAccess()
+      const changedNotes = buildChangedNotes(notes, savedNotes)
+      await examSaveGrade({
+        assignmentId: rec.assignment_id,
+        studentId: rec.student_id,
+        action: 'reopen',
+        attemptNo: rec.attempt_no ?? 0,
+        status: rec.status,
+        score: null,
+        feedback: feedback.trim(),
+        notes: changedNotes,
+      })
       await removeSubmissionFiles(rec.submission_path)
-      unwrap(
-        await supabase
-          .from('assignment_recipients')
-          .update({ status: 'todo', feedback: feedback.trim() || null, submission_path: null, submitted_at: null, started_at: null })
-          .eq('assignment_id', rec.assignment_id)
-          .eq('student_id', rec.student_id)
-      )
-      notifyDone({ title: 'Đã mở lại bài', say: 'Học sinh đã có thể sửa và nộp lại bài rồi ✍️' })
+      notifyDone({ title: 'Đã mở lại bài', say: afterClose()
+        ? 'Bài đã qua giờ đóng chung. Hãy kiểm tra hạn của em ở bảng Gia hạn và gia hạn nếu cần.'
+        : 'Học sinh đã có thể sửa và nộp lại bài rồi ✍️' })
       window.dispatchEvent(new Event(SUBMISSIONS_CHANGED))
       onChanged()
     } catch (err) {
-      setError(errMsg(err))
+      if (err?.code === 'P5035') setStaleAttempt(true)
+      setError(examErrorMessage(err))
+    } finally {
       setBusy(false)
     }
   }
@@ -401,9 +721,10 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
   return (
     <form className="card" onSubmit={saveGrade}>
       <div className="row row-between" style={{ marginBottom: '0.5rem' }}>
-        <strong>{rec.student ? <Link to={`/tutor/students/${rec.student_id}`} className="student-link">{studentLabel(rec.student)}</Link> : studentLabel(rec.student)}</strong>
+        <strong>{rec.student ? <Link to={`/teacher/students/${rec.student_id}`} className="student-link">{studentLabel(rec.student)}</Link> : studentLabel(rec.student)}</strong>
         <StatusBadge status={rec.status} />
       </div>
+      {!canGrade && <p className="muted small">{gradeAccessNote(access, true)}</p>}
       {rec.submitted_at && (
         <p className="muted small" style={{ margin: '0 0 0.5rem' }}>
           Nộp lúc {formatDateTime(rec.submitted_at)}
@@ -467,7 +788,7 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
           isExam={isExam}
           submitted={rec.status !== 'todo'}
           notes={notes}
-          onNote={setNote}
+          onNote={canGrade ? setNote : undefined}
         />
       )}
       {images && (
@@ -479,14 +800,14 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
       <div className="grid-2">
         <label className="field">
           <span>Điểm (thang 10)</span>
-          <input type="number" inputMode="decimal" step={isExam ? '0.05' : '0.25'} min="0" max="10" value={score} onChange={(e) => setScore(e.target.value)} />
+          <input type="number" inputMode="decimal" step="0.01" min="0" max="10" value={score} readOnly={!canGrade} onChange={(e) => setScore(e.target.value)} />
         </label>
-        {rec.status !== 'todo' && suggested !== null && (exam ? exam.parts.length > 0 : sum.autoTotal > 0) && (
+        {canGrade && rec.status !== 'todo' && suggested !== null && (exam ? exam.parts.length > 0 : sum.autoTotal > 0) && (
           <div className="field" style={{ justifyContent: 'flex-end' }}>
             <button
               type="button"
               className="btn btn-small"
-              title={exam ? 'Tổng điểm theo thang THPT của phần trắc nghiệm, đúng/sai, trả lời ngắn' : 'Điểm = số câu đúng / số câu máy chấm × 10, làm tròn 0,25'}
+              title={exam ? 'Tổng điểm theo thang THPT của phần trắc nghiệm, đúng/sai, trả lời ngắn' : 'Tổng điểm máy chấm (câu đúng/sai tính theo từng ý), chưa gồm câu tự luận'}
               onClick={() => setScore(String(suggested))}
             >
               <Icon name="zap" />
@@ -495,23 +816,36 @@ function GradeCard({ rec, exercises, isExam, limit, answers, retries, notes: sav
           </div>
         )}
       </div>
+      {latestHeld && (
+        <div className="alert alert-info" style={{ marginBottom: '0.75rem' }}>
+          <div className="box-label">Nhận xét lượt trước{answersOpen === false && ' (đang giữ tới giờ công bố)'}</div>
+          <p style={{ whiteSpace: 'pre-wrap', margin: '0.25rem 0 0' }}>{latestHeld.feedback}</p>
+        </div>
+      )}
       <label className="field">
         <span>Nhận xét</span>
-        <textarea rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)} style={{ fontFamily: 'inherit' }} />
+        <textarea rows={3} value={feedback} readOnly={!canGrade} onChange={(e) => setFeedback(e.target.value)} style={{ fontFamily: 'inherit' }} />
       </label>
 
-      <ErrorBox message={error} />
+      <ErrorBox message={error}>
+        {staleAttempt && (
+          <button type="button" className="btn btn-small exam-alert-action" onClick={onChanged}>
+            <Icon name="refresh" />
+            Tải lại trang chấm
+          </button>
+        )}
+      </ErrorBox>
       {saved && <div className="alert alert-ok">Đã lưu điểm, nhận xét và lời phê từng câu.</div>}
       {rec.status === 'todo' && Object.keys(answers).length > 0 && (
         <p className="muted small">↻ Đã mở lại cho học sinh nộp lại, đang chờ học sinh sửa bài.</p>
       )}
 
       <div className="row">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy || !canGrade}>
           <Icon name="save" />
           {busy ? 'Đang lưu...' : rec.status === 'checked' ? 'Cập nhật chấm' : 'Lưu chấm'}
         </button>
-        {rec.status !== 'todo' && (
+        {canGrade && allowReopen && rec.status !== 'todo' && (
           <button type="button" className="btn btn-ghost" onClick={reopen} disabled={busy}>
             <Icon name="refresh" />
             Cho nộp lại

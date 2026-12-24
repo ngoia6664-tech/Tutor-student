@@ -17,7 +17,7 @@ import { INTERACTIONS, PandaActLayer, actClass, stageOverflow, useHold, usePanda
 // mood: idle ngồi · climb leo tre (quay lưng, ôm cây) · walk đi bộ ục ịch · roll lăn tròn → dizzy chóng mặt
 //       · teach giảng bài (bảng đen mini) · talk nói · cheer ăn mừng · sleep cuộn tròn ngủ
 //       · wait ngồi đọc sách đợi (khi học sinh đang làm bài: không đi dạo / leo / lăn / ngủ).
-// - Bấm vào: giảng một mẹo trên bảng đen; lần đầu ưu tiên nhắc bài (học sinh: quá hạn / sắp hết hạn; gia sư: câu bị báo lỗi).
+// - Bấm vào: giảng một mẹo trên bảng đen; lần đầu ưu tiên nhắc bài (học sinh: quá hạn / sắp hết hạn; giáo viên: câu bị báo lỗi).
 //   Bấm dồn dập (≥ 3 lần / 4 giây) thì trêu lại, nhắc làm bài, quá 7 lần thì giận: mood 'sulk' nằm cuộn giả ngủ vài giây.
 // - Nghe sự kiện 'mascot' (lib/celebrate.js) để nói / nhảy lên ăn mừng.
 // - Mặc bộ đang chọn ở Panda Fashion Shop ở MỌI tư thế (ngồi, leo, lăn, ngủ...) + viền sáng theo bộ (styles/panda-skin.css).
@@ -49,7 +49,7 @@ const TIPS = [
   'Học một chút mỗi ngày tốt hơn học dồn một lần.',
 ]
 
-// Mẹo cho gia sư (bấm gấu sau lần nhắc việc đầu). Không có mục Góp ý: góp ý sẽ chuyển sang admin
+// Mẹo cho giáo viên (bấm gấu sau lần nhắc việc đầu). Không có mục Góp ý: góp ý sẽ chuyển sang admin
 const TUTOR_TIPS = [
   'Chấm xong nhớ bấm Lưu chấm để học sinh thấy điểm ngay nhé.',
   'Lời phê ngắn từng câu giúp học sinh biết sửa đúng chỗ đó.',
@@ -68,6 +68,18 @@ const TEASE = ['Bạn thích bấm tôi lắm à? 👀', 'Ơ kìa, chọc hoài 
 const NAG = ['Bài tập vẫn còn kia kìa…', 'Chọc tôi không ra điểm đâu, làm bài đi nào…', 'Thôi mà, bài tập đang đợi bạn kìa…']
 const TUTOR_NAG = ['Bài chờ chấm vẫn đợi thầy/cô kìa…', 'Chọc tôi không chấm được bài đâu, vào chấm nào…', 'Thôi mà, học sinh đang đợi điểm đó…']
 const SULK = 'Hừm, giận rồi! Tôi đi ngủ đây, đừng chọc nữa 😤 Zzz…'
+
+// Điện thoại (khớp @media trong mascot.css / layout.css)
+export const PHONE = '(max-width: 600px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse)'
+const REWARD_MS = 3_500
+
+// Lời tự bật (sự kiện 'mascot') trên điện thoại ở trang làm bài không được che đề:
+// 0 = không hiện; thưởng = hiện ngắn; undefined = như thường (kể cả lời thu lại thưởng: dài, cần đọc hết)
+export function autoBubbleMs(text, path, phone) {
+  if (!phone || !/^\/student\/assignments\/[^/]+/.test(path)) return undefined
+  if (/thu lại \d/.test(text)) return undefined
+  return /\+\d+ (Xu|Sao)|Huy hiệu "|Khiên đã đỡ/.test(text) ? REWARD_MS : 0
+}
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)]
 
@@ -94,7 +106,7 @@ function writeHidden(v) {
 
 // Lời nhắc quan trọng nhất lúc này, hoặc null
 async function reminder(profile) {
-  if (profile.role === 'tutor') {
+  if (profile.role !== 'student') {
     // Báo lỗi + bài chờ chấm (status 'done'): có cả hai thì nói chung một dòng. Góp ý không nhắc (sẽ chuyển sang admin)
     const [reports, pending] = await Promise.all([
       countOpenReports(),
@@ -129,7 +141,7 @@ export default function Mascot() {
 
 function MascotBody() {
   const { profile } = useAuth()
-  const isTutor = profile.role === 'tutor'
+  const isTutor = profile.role !== 'student'
   const [hidden, setHidden] = useState(readHidden)
   const [mood, setMoodState] = useState('idle')
   const [bubble, setBubble] = useState(null) // { kind: 'board' | 'speech', text, id }
@@ -165,22 +177,25 @@ function MascotBody() {
     mascotSound(kind)
   }
 
-  function say(text, m = 'talk') {
+  function say(text, m = 'talk', ms) {
     clearTimeout(timers.current.bubble)
     clearTimeout(timers.current.activity)
     const kind = m === 'teach' ? 'board' : 'speech'
     sound(m === 'cheer' || m === 'teach' ? m : 'talk')
-    setBubble({ kind, text, id: Date.now() })
+    setBubble({ kind, text, id: Date.now(), brief: !!ms })
     setMood(m)
     timers.current.bubble = setTimeout(() => {
       setBubble(null)
       rest()
-    }, kind === 'board' ? 9000 : m === 'cheer' ? 4500 : 6500)
+    }, ms || (kind === 'board' ? 9000 : m === 'cheer' ? 4500 : 6500))
   }
 
   // Lời từ trang khác (nộp bài, ôn đúng...)
   useEffect(() => {
-    const on = (e) => say(e.detail.text, e.detail.mood)
+    const on = (e) => {
+      const ms = autoBubbleMs(e.detail.text, window.location.pathname, window.matchMedia?.(PHONE).matches)
+      if (ms !== 0) say(e.detail.text, e.detail.mood, ms)
+    }
     window.addEventListener(MASCOT_EVENT, on)
     return () => window.removeEventListener(MASCOT_EVENT, on)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -386,7 +401,7 @@ function MascotBody() {
       )}
       {bubble?.kind === 'speech' && (
         <div key={bubble.id} className="mascot-speech" role="status">
-          <Typed text={bubble.text} instant={stillMascot} />
+          <Typed text={bubble.text} instant={stillMascot || bubble.brief} />
           <BubbleActions onClose={closeBubble} onHide={hide} />
         </div>
       )}

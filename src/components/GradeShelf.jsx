@@ -13,12 +13,12 @@ function loadView() {
   }
 }
 
-// Trang một lớp / một môn / một khóa (Thư viện gia sư; học sinh truyền url = studentLibraryUrl):
+// Trang một lớp / một môn / một khóa (Thư viện giáo viên; học sinh truyền url = studentLibraryUrl):
 // Mặc định hiển thị dạng Lưới thẻ chương (is-cards) để nhìn bao quát toàn bộ chương, tên chương và số lượng bài mà không để trống màn hình;
 // có nút chuyển nhanh sang dạng Kệ sách cổ điển (is-shelf).
 /** @typedef {{ id: string, grade?: unknown, subject?: string | null, section?: string | null, course_id?: string | null, lessons?: unknown, assignments?: unknown }} Chapter */
 
-/** @typedef {(...keys: string[]) => string} UrlOf link tới lớp / môn / khóa / chương (mặc định libraryUrl của gia sư) */
+/** @typedef {(...keys: string[]) => string} UrlOf link tới lớp / môn / khóa / chương (mặc định libraryUrl của giáo viên) */
 
 /** @param {{ chapters: Chapter[], count: (v: unknown) => number, url?: UrlOf, courses?: { id: string, title: string }[], singleCourse?: boolean }} props */
 export default function GradeShelf({ chapters, count, url = libraryUrl, courses = [], singleCourse = false }) {
@@ -120,7 +120,7 @@ function Shelf({ title, to, subject, sections, count, bookUrl }) {
       <div className="shelf-board">
         <ul className="shelf-row">
           {sections.map((x, i) => {
-            // Chữ giữ nguyên như gia sư gõ (không viết hoa toàn bộ) cho dễ đọc trên gáy dọc
+            // Chữ giữ nguyên như giáo viên gõ (không viết hoa toàn bộ) cho dễ đọc trên gáy dọc
             const label = sectionText(x.section)
             const { num, name } = splitTitle(label, i)
             return (

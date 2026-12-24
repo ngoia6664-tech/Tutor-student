@@ -67,7 +67,7 @@ function makeUrl(pathname, { lop, mon, kh, cd, ch }) {
  * Cây lọc bên trái.
  * - chapters: các chủ đề hiện trên cây (đã lọc theo quyền / lớp)
  * - items: các bài có chapter_id; countIf: bài nào được đếm (mặc định: tất cả)
- * - gradeTabs: có tab chọn lớp (gia sư). Không có tab → cây bắt đầu từ Môn (học sinh, một lớp; có bài nhiều lớp thì tự bật tab)
+ * - gradeTabs: có tab chọn lớp (giáo viên). Không có tab → cây bắt đầu từ Môn (học sinh, một lớp; có bài nhiều lớp thì tự bật tab)
  * - hideEmpty: ẩn chủ đề không có bài nào (học sinh)
  * - badgeIf: bài nào hiện thành số vàng cạnh chủ đề (vd. bài chưa làm, bài chờ chấm)
  * - showCount: hiện số bài (xám) cạnh mỗi chủ đề
@@ -97,7 +97,7 @@ export default function FilterTree({ chapters, items, countIf = () => true, badg
   const tree = buildTree(visible, courses)
   // Tab lớp lấy từ mọi chủ đề của học sinh (không chỉ chủ đề đang có bài) để Kết quả, Ôn tập... có cùng tab
   const tabs = [...new Set(chapters.map((c) => keyOf(c.grade)))].sort((x, y) => (gradeFromKey(x) ?? 99) - (gradeFromKey(y) ?? 99))
-  // Học sinh được giao khóa của lớp khác → cây có nhiều lớp → hiện tab chọn lớp như gia sư
+  // Học sinh được giao khóa của lớp khác → cây có nhiều lớp → hiện tab chọn lớp như giáo viên
   const gradeTabs = tabsProp || tabs.length > 1
   // Lớp của chủ đề đang chọn quyết định tab đang mở
   const selChapter = sel.ch && sel.ch !== NONE ? chapterById.get(sel.ch) : null
@@ -131,7 +131,7 @@ export default function FilterTree({ chapters, items, countIf = () => true, badg
   const isAll = !sel.ch && (sel.lop === undefined || (gradeTabs && sel.mon === undefined && tab === sel.lop))
   const where = selectionLabel(sel, chapterById, noneLabel) || 'Tất cả'
 
-  // Cây có cấp Lớp (tab Tất cả của gia sư) thì môn lùi vào một bậc
+  // Cây có cấp Lớp (tab Tất cả của giáo viên) thì môn lùi vào một bậc
   const base = gradeTabs && tab === undefined ? 1 : 0
   // Khóa node của chương: môn không chia khóa giữ key cũ (trạng thái mở đã lưu)
   const secKey = (g, s, kh, x) => (kh === undefined ? nodeKey('c', g.key, s.key, x.key) : nodeKey('c', g.key, s.key, kh, x.key))

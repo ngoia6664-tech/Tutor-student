@@ -4,7 +4,7 @@ import { libraryUrl } from '../lib/chapters.js'
 import Icon from './Icon.jsx'
 import { useDropMenu } from './MoreMenu.jsx'
 
-// Đường dẫn Thư viện gia sư: "Thư viện › Lớp 11 ▾ › Toán ▾ › Chương ▾". Chữ của mỗi đoạn là link về trang cấp đó (1 lần bấm);
+// Đường dẫn Thư viện giáo viên: "Thư viện › Lớp 11 ▾ › Toán ▾ › Chương ▾". Chữ của mỗi đoạn là link về trang cấp đó (1 lần bấm);
 // mũi tên ▾ riêng mở danh sách cùng cấp để chuyển nhanh (mục đang xem có dấu ✓; lớp chưa có chủ đề: chọn để mở lớp mới).
 // Dữ liệu từ libraryCrumbs (lib/chapters.js); menu dùng chung useDropMenu (MoreMenu.jsx); CSS ở library.css.
 

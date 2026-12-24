@@ -19,7 +19,7 @@ export async function loadMyReports(exerciseIds, studentId) {
 
 // Số câu đang bị báo lỗi (chưa xử lý). Lỗi (vd. chưa chạy lại schema.sql) → 0
 export async function countOpenReports() {
-  const { data, error } = await supabase.from('question_reports').select('exercise_id').eq('status', 'open')
+  const { data, error } = await supabase.from('question_reports').select('exercise_id, exercise:exercises!inner(id)').eq('status', 'open') // !inner: bỏ câu của bài mình không đọc được (bài riêng giáo viên khác)
   if (error) return 0
   return new Set(data.map((r) => r.exercise_id)).size
 }

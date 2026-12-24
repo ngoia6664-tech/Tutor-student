@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
 import Loading from '../../components/Loading.jsx'
@@ -17,8 +17,13 @@ export default function StudentLesson() {
       supabase.from('lessons').select('*').eq('id', id).maybeSingle().then(unwrap),
       supabase.from('assignments').select('id, title').eq('lesson_id', id).then(unwrap),
     ])
-    if (!lesson) throw new Error('Không tìm thấy bài giảng, hoặc bài này không được giao cho bạn.')
-    return { lesson, assignments }
+    if (!lesson) {
+      // Giáo viên vừa chuyển em sang bản mới của bài giảng (2.4)
+      const moved = unwrap(await supabase.rpc('my_item_version', { p_kind: 'lesson', p_id: id }))
+      if (moved && moved !== id) return { moved, lesson: null, assignments: [] }
+      throw new Error('Không tìm thấy bài giảng, hoặc bài này không được giao cho bạn.')
+    }
+    return { lesson, assignments, moved: null }
   }, [id])
 
   if (loading) return <Loading />
@@ -29,6 +34,7 @@ export default function StudentLesson() {
         <Link to={listUrl('/student/library')} state={RESTORE}>← Thư viện</Link>
       </div>
     )
+  if (data.moved) return <Navigate to={`/student/lessons/${data.moved}`} replace />
 
   // Về chủ đề của bài trong Thư viện; bài chưa xếp chủ đề nằm ở mục "Các bài khác"
   const back = { to: `/student/library/${data.lesson.chapter_id || 'khac'}`, label: '← Thư viện' }

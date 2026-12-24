@@ -1,5 +1,6 @@
 import { memo, useCallback, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
+import { usePandaShop } from '../contexts/PandaShopContext.jsx'
 import { useAsync } from '../lib/useAsync.js'
 import { answerDailyReview, fetchDailyReview, keyFromAnswer } from '../lib/dailyReview.js'
 import { loadMarks } from '../lib/marks.js'
@@ -17,6 +18,7 @@ import ReportQuestion from './ReportQuestion.jsx'
 /** @param {string} studentId */
 async function loadDaily(studentId) {
   const daily = await fetchDailyReview()
+  if (daily?.just_completed) economyChanged()
   const ids = (daily?.items || []).map((/** @type {any} */ it) => it.exercise_id)
   const [marks, reports] = await Promise.all([loadMarks(ids, studentId), loadMyReports(ids, studentId)])
   return { ...daily, marks, reports }
@@ -26,6 +28,7 @@ async function loadDaily(studentId) {
 // Sai thì thử lại tới khi đúng; đúng hết → máy chủ cộng Xu + chuỗi 🔥 một lần (gấu báo qua PandaShopContext).
 export default function DailyReview() {
   const { profile } = useAuth()
+  const streak = usePandaShop()?.data?.streak
   const studentId = profile.id
   const { data, loading, error, reload } = useAsync(() => loadDaily(studentId), [studentId])
   // Câu vừa làm đúng trên trang này: { exercise_id: answer }
@@ -34,12 +37,13 @@ export default function DailyReview() {
   const onSolved = useCallback(
     (/** @type {string} */ id, /** @type {any} */ answer, /** @type {any} */ res) => {
       if (res.expired) {
-        mascotSay('Sang ngày mới rồi, thầy đổi bộ câu Ôn tập mới cho bạn nhé 🌅')
+        mascotSay('Bộ câu ôn tập đã thay đổi. Mình tải lại cho bạn nhé.')
         setSolved({})
         return reload()
       }
       if (res.correct) setSolved((prev) => ({ ...prev, [id]: answer }))
       if (res.just_completed) economyChanged()
+      if (res.completed) return reload()
     },
     [reload]
   )
@@ -47,16 +51,24 @@ export default function DailyReview() {
   if (loading) return <Loading />
   if (error) return <ErrorBox message={error} onRetry={reload} />
   if (!data?.items?.length) {
+    const showStreakNotice = data?.unavailable && streak?.current > 0 && !streak.done_today
+    const emptyMessage = data?.unavailable && data.pool !== 0
+      ? 'Hiện chưa có câu để ôn. Bạn có thể kiểm tra lại sau.'
+      : 'Nộp bài có câu trắc nghiệm để mở Ôn tập mỗi ngày.'
     return (
       <div className="daily-card is-empty">
-        <p className="muted small">Nộp bài có câu trắc nghiệm để mở Ôn tập mỗi ngày. Hôm nay không tính vào chuỗi.</p>
+        <p className="muted small">{data?.completed ? 'Bạn đã hoàn thành Ôn tập hôm nay.' : emptyMessage}</p>
+        {!data?.completed && showStreakNotice && (
+          <p className="muted small">Nếu đến hết ngày vẫn chưa có câu, chuỗi của bạn sẽ được giữ.</p>
+        )}
+        {!data?.completed && <button type="button" className="btn btn-small" onClick={reload}>Kiểm tra lại</button>}
       </div>
     )
   }
 
   const items = data.items.map((/** @type {any} */ it) => (solved[it.exercise_id] ? { ...it, solved: true, answer: it.answer || solved[it.exercise_id] } : it))
   const done = items.filter((/** @type {any} */ it) => it.solved).length
-  const complete = data.completed || done === items.length
+  const complete = data.completed
 
   return (
     <section className={`daily-card${complete ? ' is-done' : ''}`} aria-label="Ôn tập mỗi ngày">
@@ -69,6 +81,7 @@ export default function DailyReview() {
         </span>
       </div>
       <p className="muted small daily-note">Câu chọn từ các bài bạn đã nộp. Sai thì sửa và thử lại tới khi đúng; không tính vào điểm bài.</p>
+      {complete && done < items.length && <p className="muted small">Các câu vừa mở lại để luyện thêm.</p>}
       {items.map((/** @type {any} */ it, /** @type {number} */ i) => (
         <DailyQuestion
           key={it.exercise_id}

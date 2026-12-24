@@ -64,27 +64,27 @@ export default function TutorOnboarding() {
 
   const steps = [
     {
-      title: 'Có tài khoản học sinh',
-      desc: 'Học sinh phải đăng nhập mới vào được app. Tạo tài khoản trong Supabase (Authentication › Users › Add user, tick "Auto Confirm User"), em sẽ tự hiện ở trang này.',
-      actions: [{ to: '/tutor/help', label: 'Xem Hỏi đáp' }],
+      title: 'Kết nối học sinh vào lớp',
+      desc: 'Học sinh đăng nhập bằng tài khoản do Quản trị viên cấp. Thầy cô tạo nhóm lớp ở trang này → Mời vào nhóm → gửi mã hoặc mã QR cho học sinh tham gia. Sau khi nhập mã, học sinh sẽ tự động xuất hiện trong danh sách.',
+      actions: [{ to: '/teacher/help', label: 'Xem Hỏi đáp' }],
     },
     {
       title: 'Có chủ đề trong Thư viện',
       desc: 'Chủ đề là nơi xếp bài giảng và bài tập theo Lớp › Môn › Chương.',
-      actions: [{ to: '/tutor/library', label: 'Mở Thư viện' }],
+      actions: [{ to: '/teacher/library', label: 'Mở Thư viện' }],
     },
     {
       title: 'Có bài giảng hoặc bài tập',
       desc: 'Soạn trực tiếp hoặc dán JSON soạn sẵn.',
       actions: [
-        { to: '/tutor/assignments/new', label: 'Soạn bài tập' },
-        { to: '/tutor/lessons/new', label: 'Soạn bài giảng' },
+        { to: '/teacher/assignments/new', label: 'Soạn bài tập' },
+        { to: '/teacher/lessons/new', label: 'Soạn bài giảng' },
       ],
     },
     {
       title: 'Đã giao bài cho học sinh',
       desc: 'Vào Thư viện, bấm Giao ở một bài hoặc Giao khóa ở trang khóa, rồi chọn học sinh.',
-      actions: [{ to: '/tutor/library', label: 'Vào Thư viện' }],
+      actions: [{ to: '/teacher/library', label: 'Vào Thư viện' }],
     },
   ]
   const doneCount = data.filter(Boolean).length

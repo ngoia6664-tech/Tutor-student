@@ -226,7 +226,7 @@
 .library-main .list {
   animation: intro-fade 250ms ease-out both;
 }
-/* Tấm nền vùng nội dung Thư viện (gia sư + học sinh): nền vũ trụ (quỹ đạo, hành tinh) không chạy ngay sau chữ / kệ.
+/* Tấm nền vùng nội dung Thư viện (giáo viên + học sinh): nền vũ trụ (quỹ đạo, hành tinh) không chạy ngay sau chữ / kệ.
    Cùng kiểu khung cây mục lục (.tree-box) */
 .library-panel {
   background: var(--surface);
@@ -239,7 +239,7 @@
     padding: 0.75rem 0.7rem 1rem;
   }
 }
-/* Mọi trang có cây mục lục (.library: Thư viện, Kết quả, Ôn tập, Bài cần làm của học sinh + Thư viện gia sư):
+/* Mọi trang có cây mục lục (.library: Thư viện, Kết quả, Ôn tập, Bài cần làm của học sinh + Thư viện giáo viên):
    một khung chung bọc cây + nội dung. Chỉ màn rộng; điện thoại cây mở dạng ngăn kéo cần nền đặc */
 @media (min-width: 821px) {
   /* Cây mục lục: không nền, không vạch */
@@ -946,6 +946,26 @@
   font-size: 0.78rem;
   font-weight: 800;
   line-height: 1.5rem;
+}
+/* Nhãn buổi giáo viên đặt cho chủ đề trong khóa riêng ("Buổi 3 · 12/11"): trên thẻ băng chuyền + đầu trang chủ đề (học sinh) */
+.ccar-session,
+.badge-session {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 45%, transparent);
+  color: var(--text);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ccar-session {
+  margin-top: 0.35rem;
+  padding: 0.1rem 0.65rem;
+  font-size: 0.82rem;
 }
 .ccar-title {
   margin-top: 0.3rem;
@@ -1682,6 +1702,40 @@
 .folder-box > .list,
 .folder-box > .empty {
   margin: 0.6rem;
+}
+
+/* ===== Chủ đề khóa trỏ tới (components/CourseLinks.jsx): ô chọn thêm, thứ tự ↑ ↓, nhãn buổi, gỡ ===== */
+.course-links {
+  margin-bottom: 1.5rem;
+}
+.course-links .tree-picker {
+  margin-bottom: 0.75rem;
+}
+.course-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+}
+.course-link-order {
+  display: flex;
+  gap: 0.15rem;
+}
+.course-link-order .btn {
+  min-width: 2.5rem; /* vùng chạm >= 40px trên điện thoại */
+  min-height: 2.5rem;
+  padding: 0.25rem;
+  justify-content: center;
+}
+.course-link-body {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+/* Điện thoại: ô nhãn buổi xuống dòng riêng, dài hết bề ngang */
+.course-link-label {
+  flex: 1 1 11rem;
+  width: auto;
+  min-width: 0;
 }
 
 /* ===== Nút "⋯ Thao tác khác" (components/MoreMenu.jsx) + hàng đường dẫn có nút "⋯" (Library.jsx) ===== */

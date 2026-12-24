@@ -33,7 +33,7 @@ function useCanvasScale() {
 function hint(outfit, state, account) {
   if (state.equipped) return 'Gấu đang mặc bộ này ✨'
   if (state.owned) return 'Có trong tủ đồ — mặc ngay nhé!'
-  if (account?.isTutor) return 'Gia sư mặc thử được mọi bộ ✨'
+  if (account?.isTutor) return 'Giáo viên mặc thử được mọi bộ ✨'
   if (!account?.purchasesEnabled)
     return outfit.tier === 'premium' ? 'Bộ này xịn đấy 👀 Cửa hàng sắp mở bán.' : 'Cửa hàng sắp mở bán — ngắm trước nhé 👀'
   if (state.missing) return `Thiếu ${number.format(state.missing)} Xu nữa thôi!`

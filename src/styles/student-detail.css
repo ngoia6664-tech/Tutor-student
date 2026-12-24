@@ -92,7 +92,7 @@
   text-underline-offset: 3px;
 }
 
-/* Trang Học sinh (gia sư): lưới khối nhóm + khung nhóm với dòng học sinh gọn */
+/* Trang Học sinh (giáo viên): lưới khối nhóm + khung nhóm với dòng học sinh gọn */
 .group-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 1.15rem; align-items: stretch; }
 .group-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; min-height: 12rem; height: 100%; padding: 1.2rem 1.3rem;

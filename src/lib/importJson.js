@@ -67,10 +67,213 @@ export function fixLatexBackslashes(text) {
   return { text: out, fixes }
 }
 
-// Bỏ khung ```json ... ``` nếu dán nguyên câu trả lời của chatbot
-function stripFences(text) {
-  const m = /^```[a-zA-Z]*\s*\n([\s\S]*?)\n?```\s*$/.exec(text.trim())
-  return m ? m[1] : text.trim()
+// Bỏ khung ```json ... ``` nếu dán nguyên câu trả lời của chatbot, giữ số dòng bị cắt ở đầu để báo đúng dòng khi lỗi
+/** @param {string} raw */
+function stripFences(raw) {
+  const leading = raw.match(/^\s*/)?.[0] || ''
+  const leadingLines = (leading.match(/\n/g) || []).length
+  const trimmed = raw.trim()
+  const m = /^(```[a-zA-Z]*\s*\n)([\s\S]*?)\n?```\s*$/.exec(trimmed)
+  if (m) return { text: m[2], lineOffset: leadingLines + (m[1].match(/\n/g) || []).length }
+  return { text: trimmed, lineOffset: leadingLines }
+}
+
+// Tìm dòng đầu tiên sai cú pháp khi thông báo của trình duyệt không ghi sẵn số dòng / vị trí
+/** @param {string} text @returns {number | null} */
+function findJsonErrorLine(text) {
+  let i = 0
+  let line = 1
+  const len = text.length
+  const fail = () => {
+    throw { line }
+  }
+  const skipWs = () => {
+    while (i < len) {
+      const ch = text[i]
+      if (ch === ' ' || ch === '\t' || ch === '\r') i++
+      else if (ch === '\n') {
+        i++
+        line++
+      } else break
+    }
+  }
+  const readString = () => {
+    if (text[i] !== '"') fail()
+    i++
+    while (i < len) {
+      const code = text.charCodeAt(i)
+      if (code === 34) {
+        i++
+        return
+      }
+      if (code === 92) {
+        i++
+        if (i >= len) fail()
+        const esc = text[i]
+        if ('"\\/bfnrt'.includes(esc)) i++
+        else if (esc === 'u' && /^[0-9a-fA-F]{4}/.test(text.slice(i + 1, i + 5))) i += 5
+        else fail()
+        continue
+      }
+      if (code < 0x20) fail()
+      i++
+    }
+    fail()
+  }
+  const readNumber = () => {
+    const m = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i))
+    if (!m) fail()
+    i += m[0].length
+  }
+  /** @param {number} depth */
+  const readValue = (depth) => {
+    if (depth > 512) throw { overflow: true }
+    skipWs()
+    if (i >= len) fail()
+    const ch = text[i]
+    if (ch === '{') {
+      i++
+      skipWs()
+      if (text[i] === '}') {
+        i++
+        return
+      }
+      while (true) {
+        skipWs()
+        readString()
+        skipWs()
+        if (text[i] !== ':') fail()
+        i++
+        readValue(depth + 1)
+        skipWs()
+        if (text[i] === ',') {
+          i++
+          continue
+        }
+        if (text[i] === '}') {
+          i++
+          return
+        }
+        fail()
+      }
+    }
+    if (ch === '[') {
+      i++
+      skipWs()
+      if (text[i] === ']') {
+        i++
+        return
+      }
+      while (true) {
+        readValue(depth + 1)
+        skipWs()
+        if (text[i] === ',') {
+          i++
+          continue
+        }
+        if (text[i] === ']') {
+          i++
+          return
+        }
+        fail()
+      }
+    }
+    if (ch === '"') return readString()
+    if (ch === 't' && text.startsWith('true', i)) {
+      i += 4
+      return
+    }
+    if (ch === 'f' && text.startsWith('false', i)) {
+      i += 5
+      return
+    }
+    if (ch === 'n' && text.startsWith('null', i)) {
+      i += 4
+      return
+    }
+    if (ch === '-' || (ch >= '0' && ch <= '9')) return readNumber()
+    fail()
+  }
+  try {
+    readValue(0)
+    skipWs()
+    if (i < len) fail()
+    return null
+  } catch (err) {
+    const found = /** @type {any} */ (err)?.line
+    return typeof found === 'number' ? found : null
+  }
+}
+
+// Đổi (dòng, cột 1-based) sang vị trí ký tự (0-based) trong chuỗi
+/** @param {string} text @param {number} line @param {number} col */
+function offsetOfLineCol(text, line, col) {
+  let cur = 1
+  let idx = 0
+  while (cur < line && idx < text.length) {
+    const nl = text.indexOf('\n', idx)
+    if (nl === -1) return text.length
+    idx = nl + 1
+    cur++
+  }
+  return idx + Math.max(0, col - 1)
+}
+
+/** Chuyển lỗi JSON.parse sang câu tiếng Việt kèm số dòng nếu biết.
+ * @param {unknown} err @param {string} text @param {number} [lineOffset] */
+export function formatJsonParseError(err, text, lineOffset = 0) {
+  const msg = String(/** @type {any} */ (err)?.message || '')
+  const posMatch = /\bat position\s+(\d+)\b/i.exec(msg)
+  const lineMatch = /\bline\s+(\d+)\b/i.exec(msg)
+  const colMatch = /\bcolumn\s+(\d+)\b/i.exec(msg)
+  /** @type {number | null} */
+  let line = null
+  if (lineMatch) {
+    line = Number(lineMatch[1]) + lineOffset
+  } else if (posMatch) {
+    const pos = Math.min(Number(posMatch[1]), text.length)
+    line = (text.slice(0, pos).match(/\n/g) || []).length + 1 + lineOffset
+  } else {
+    const scanned = findJsonErrorLine(text)
+    if (scanned !== null) line = scanned + lineOffset
+  }
+
+  /** @type {number | null} */
+  let pos = null
+  if (posMatch) pos = Number(posMatch[1])
+  else if (lineMatch && colMatch) pos = offsetOfLineCol(text, Number(lineMatch[1]), Number(colMatch[1]))
+  const atEnd = pos !== null && pos >= text.trimEnd().length
+
+  let reason = 'Sai cú pháp (kiểm tra dấu phẩy, dấu ngoặc kép " và dấu ngoặc nhọn { })'
+  if (/Unterminated string/i.test(msg)) {
+    reason = 'Chuỗi chữ chưa đóng dấu ngoặc kép "'
+  } else if (/Unexpected end of JSON|Unexpected EOF|unexpected end of data/i.test(msg) || atEnd) {
+    reason = 'Nội dung bị cắt giữa chừng (thiếu dấu đóng } hoặc ] hoặc dấu ngoặc kép ")'
+  } else if (/Bad control character|control character in string/i.test(msg)) {
+    reason = 'Có xuống dòng trực tiếp trong chuỗi chữ (hãy viết \\n thay cho xuống dòng)'
+  } else if (/Bad Unicode escape|bad unicode/i.test(msg)) {
+    reason = 'Mã ký tự \\u viết sai trong chuỗi chữ'
+  } else if (/Bad escaped character|bad escape/i.test(msg)) {
+    reason = 'Dấu gạch chéo \\ viết sai trong chuỗi chữ (công thức LaTeX cần viết \\\\)'
+  } else if (/Expected ',' or '}'/i.test(msg)) {
+    reason = 'Thiếu dấu phẩy , hoặc dấu đóng } sau giá trị'
+  } else if (/Expected ',' or ']'/i.test(msg)) {
+    reason = 'Thiếu dấu phẩy , hoặc dấu đóng ] trong danh sách'
+  } else if (/Expected ':'/i.test(msg)) {
+    reason = 'Thiếu dấu hai chấm : sau tên mục'
+  } else if (/Expected double-quoted property name|Expected property name or '}'|Single quotes/i.test(msg)) {
+    reason = 'Thiếu dấu ngoặc kép " ở tên mục, hoặc thừa dấu phẩy trước dấu }'
+  } else if (/Unexpected non-whitespace character after JSON|unexpected non-whitespace/i.test(msg)) {
+    reason = 'Có ký tự thừa sau khi dữ liệu đã kết thúc'
+  } else if (/No number after minus|Unterminated fractional|Exponent part is missing|bad number/i.test(msg)) {
+    reason = 'Số viết sai định dạng'
+  } else if (/Unexpected token\s+['"]?[}\]]['"]?/i.test(msg)) {
+    reason = 'Thừa dấu phẩy hoặc thiếu giá trị trước dấu đóng'
+  } else if (/Unexpected token\s+['"]?,['"]?/i.test(msg)) {
+    reason = 'Thừa dấu phẩy , hoặc thiếu giá trị trước dấu phẩy'
+  }
+
+  return line !== null ? `JSON không hợp lệ (dòng ${line}): ${reason}.` : `JSON không hợp lệ: ${reason}.`
 }
 
 function isNonEmptyString(v) {
@@ -94,10 +297,11 @@ function validDate(s) {
 }
 
 // Trả về { drafts, warnings, flags } hoặc ném Error với danh sách lỗi dễ hiểu.
-// drafts: danh sách bài giảng / bài tập; flags: ghi chú cần gia sư kiểm tra (không gửi học sinh).
+// drafts: danh sách bài giảng / bài tập; flags: ghi chú cần giáo viên kiểm tra (không gửi học sinh).
 export function parseImport(raw, options = {}) {
   if (!raw || !raw.trim()) throw new Error('Chưa dán nội dung JSON.')
-  const { text, fixes } = fixLatexBackslashes(stripFences(raw))
+  const stripped = stripFences(raw)
+  const { text, fixes } = fixLatexBackslashes(stripped.text)
   const warnings = []
   if (fixes) warnings.push(`Đã tự sửa ${fixes} dấu "\\" của công thức LaTeX (trong JSON phải viết "\\\\frac" thay vì "\\frac"). Hãy xem kỹ bản xem trước.`)
 
@@ -105,7 +309,7 @@ export function parseImport(raw, options = {}) {
   try {
     obj = JSON.parse(text)
   } catch (e) {
-    throw new Error(`JSON không hợp lệ: ${e.message}. Kiểm tra dấu phẩy, dấu ngoặc kép và ngoặc nhọn.`)
+    throw new Error(formatJsonParseError(e, text, stripped.lineOffset))
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) throw new Error('JSON phải là một đối tượng { ... }.')
 

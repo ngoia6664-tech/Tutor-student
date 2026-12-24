@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { isAnswered } from './ExerciseBody.jsx'
 import { useStickyTop } from './AnswerProgress.jsx'
+import { AUTO_KINDS } from '../lib/assignments.js'
 import Icon from './Icon.jsx'
 import ContextPanel from './ContextPanel.jsx'
 
@@ -31,7 +32,9 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
   const missing = exercises.filter((ex) => !isAnswered(ex, answers[ex.id]?.answer))
   const noted = exercises.filter((ex) => notes[ex.id])
   const right = exercises.filter((ex) => answers[ex.id]?.is_correct === true).length
-  const pct = exercises.length ? (right / exercises.length) * 100 : 0
+  const machineTotal = exercises.filter((ex) => AUTO_KINDS.includes(ex.kind)).length
+  const total = panel ? exercises.length : machineTotal
+  const pct = total ? (right / total) * 100 : 0
 
   function toggle() {
     setOpen((v) => {
@@ -57,21 +60,28 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
 
   const stats = (
     <>
-      <span className="ap-stat ap-done">
-        <Icon name="check" size={15} /> Đúng <strong>{right}</strong>
-      </span>
-      <span className={wrong.length ? 'ap-stat ap-wrong' : 'ap-stat'}>
-        Sai <strong>{wrong.length}</strong>
-      </span>
+      {total > 0 ? (
+        <>
+          {!panel && <span className="ap-stat muted">Máy chấm</span>}
+          <span className="ap-stat ap-done">
+            <Icon name="check" size={15} /> Đúng <strong>{right}</strong>
+          </span>
+          <span className={wrong.length ? 'ap-stat ap-wrong' : 'ap-stat'}>
+            Sai <strong>{wrong.length}</strong>
+          </span>
+          <span className="ap-stat muted">/ {total} câu</span>
+        </>
+      ) : (
+        <span className="ap-stat"><Icon name="grade" size={15} /> Bài tự luận</span>
+      )}
       {missing.length > 0 && (
         <span className="ap-stat ap-missing">
           Bỏ trống <strong>{missing.length}</strong>
         </span>
       )}
-      <span className="ap-stat muted">/ {exercises.length} câu</span>
     </>
   )
-  const track = (
+  const track = total > 0 && (
     <div className="ap-track">
       <div className="ap-fill is-ok" style={{ width: `${pct}%` }} />
     </div>
@@ -89,7 +99,7 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
     ))
   ) : (
     <p className="ap-list small" style={{ margin: 0 }}>
-      🎉 Không có câu sai nào.
+      {panel ? '🎉 Không có câu sai nào.' : total ? 'Không có câu nào bị máy chấm sai.' : 'Giáo viên chấm phần tự luận.'}
     </p>
   )
 

@@ -1,0 +1,82 @@
+
+.lumi{position:relative;display:inline-block;line-height:0;vertical-align:middle;--lumi-speed:1;isolation:isolate}
+.lumi .lumi-svg{display:block;width:100%;height:auto;overflow:visible}
+.lumi[data-speed="slow"]{--lumi-speed:1.6}
+.lumi .bot{animation:lumi-bob calc(4s * var(--lumi-speed)) ease-in-out infinite}
+.lumi .ground{transform-origin:220px 326px;animation:lumi-ground calc(4s * var(--lumi-speed)) ease-in-out infinite}
+.lumi .head{transform-origin:220px 184px;transition:transform calc(.6s * var(--lumi-speed)) cubic-bezier(.22,.7,.2,1)}
+.lumi .leftShoulder{transform-origin:165px 200px}
+.lumi .rightShoulder{transform-origin:275px 200px}
+.lumi .leftElbow{transform-origin:139px 235px}
+.lumi .rightElbow{transform-origin:301px 235px}
+.lumi :is(.leftShoulder,.rightShoulder,.leftElbow,.rightElbow){transition:transform calc(.55s * var(--lumi-speed)) cubic-bezier(.22,.7,.2,1)}
+.lumi .openEyes{transform-origin:220px 115px;animation:lumi-blink 5.7s infinite}
+.lumi .expression{transition:transform .45s}
+.lumi :is(.happyEyes,.sleepEyes,.mouth,.surprise,.thinkDots,.projector,.hologram,.sparkles,.sleepText){opacity:0}
+.lumi .smile{transition:opacity .2s}
+.lumi[data-state="wave"] .head{transform:rotate(-7deg)}
+.lumi[data-state="wave"] .rightShoulder{transform:rotate(-96deg)}
+.lumi[data-state="wave"] .rightElbow{animation:lumi-wave calc(1.5s * var(--lumi-speed)) ease-in-out .4s infinite backwards}
+.lumi:is([data-state="wave"],[data-state="success"]) .openEyes{opacity:0}
+.lumi:is([data-state="wave"],[data-state="success"]) .happyEyes{opacity:1}
+.lumi[data-state="wave"] .leftShoulder{transform:rotate(-10deg)}
+.lumi[data-state="think"] .head{transform:rotate(8deg)}
+.lumi[data-state="think"] .expression{transform:translate(6px,-7px)}
+.lumi[data-state="think"] .rightShoulder{transform:rotate(-114deg)}
+.lumi[data-state="think"] .rightElbow{transform:rotate(-104deg)}
+.lumi[data-state="think"] .thinkDots{opacity:1}
+.lumi[data-state="think"] .thinkDots circle{animation:lumi-pulse calc(1.4s * var(--lumi-speed)) ease-in-out infinite}
+.lumi .thinkDots circle:nth-child(2){animation-delay:.18s}.lumi .thinkDots circle:nth-child(3){animation-delay:.36s}
+.lumi[data-state="analysis"] .head{transform:rotate(2deg)}
+.lumi[data-state="analysis"] .expression{transform:translateY(6px)}
+.lumi[data-state="analysis"] .leftShoulder{transform:rotate(-37deg)}
+.lumi[data-state="analysis"] .rightShoulder{transform:rotate(37deg)}
+.lumi[data-state="analysis"] .leftElbow{transform:rotate(-27deg)}
+.lumi[data-state="analysis"] .rightElbow{transform:rotate(27deg)}
+.lumi[data-state="analysis"] .projector{animation:lumi-projection calc(1.1s * var(--lumi-speed)) ease-out both}
+.lumi .hologram{transform-origin:220px 223px}
+.lumi[data-state="analysis"] .hologram{animation:lumi-panel calc(.9s * var(--lumi-speed)) cubic-bezier(.2,.7,.2,1) calc(.35s * var(--lumi-speed)) both}
+.lumi[data-state="analysis"] .panelData{animation:lumi-data .5s ease-out calc(1s * var(--lumi-speed)) both}
+.lumi .bar{transform-box:fill-box;transform-origin:center bottom}
+.lumi[data-state="analysis"] .bar{animation:lumi-grow calc(.7s * var(--lumi-speed)) cubic-bezier(.12,.7,.3,1) both}
+.lumi .b1{animation-delay:calc(1.05s * var(--lumi-speed))!important}.lumi .b2{animation-delay:calc(1.18s * var(--lumi-speed))!important}.lumi .b3{animation-delay:calc(1.31s * var(--lumi-speed))!important}.lumi .b4{animation-delay:calc(1.44s * var(--lumi-speed))!important}.lumi .b5{animation-delay:calc(1.57s * var(--lumi-speed))!important}
+.lumi[data-state="analysis"] .donut{animation:lumi-ring calc(1s * var(--lumi-speed)) ease-out calc(1.2s * var(--lumi-speed)) both}
+.lumi[data-state="analysis"] .scanline{animation:lumi-scan calc(2.5s * var(--lumi-speed)) linear infinite calc(1.2s * var(--lumi-speed))}
+.lumi[data-state="talk"] .smile,.lumi[data-state="error"] .smile,.lumi[data-state="sleep"] .openEyes{opacity:0}
+.lumi[data-state="talk"] .mouth{opacity:1;transform-origin:220px 145px;animation:lumi-talk .5s infinite alternate}
+.lumi[data-state="talk"] .head{animation:lumi-nod calc(2.3s * var(--lumi-speed)) ease-in-out infinite}
+.lumi[data-state="talk"] .rightShoulder{animation:lumi-gesture calc(2.5s * var(--lumi-speed)) ease-in-out infinite}
+.lumi[data-state="talk"] .rightElbow{transform:rotate(-35deg)}
+.lumi[data-state="success"] .leftShoulder{transform:rotate(78deg)}
+.lumi[data-state="success"] .rightShoulder{transform:rotate(-78deg)}
+.lumi[data-state="success"] .leftElbow{transform:rotate(45deg)}
+.lumi[data-state="success"] .rightElbow{transform:rotate(-45deg)}
+.lumi[data-state="success"] .bot{animation:lumi-celebrate .8s ease-out 1,lumi-bob 4s .8s ease-in-out infinite}
+.lumi[data-state="success"] .sparkles{transform-origin:220px 120px;animation:lumi-spark 1.3s ease-out both}
+.lumi[data-state="sleep"] .head{transform:rotate(12deg)}
+.lumi[data-state="sleep"] .sleepEyes{opacity:1}
+.lumi[data-state="sleep"] .sleepText{animation:lumi-pulse 2.8s infinite}
+.lumi[data-state="sleep"] .bot{animation-duration:6s}
+.lumi[data-state="error"] .head{transform:rotate(-10deg)}
+.lumi[data-state="error"] .surprise{opacity:1}
+.lumi[data-state="error"] .expression{transform:translateX(-4px)}
+.lumi[data-state="error"] .leftShoulder{transform:rotate(22deg)}
+.lumi[data-state="error"] .rightShoulder{transform:rotate(-22deg)}
+@keyframes lumi-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes lumi-ground{0%,100%{transform:scaleX(1);opacity:.9}50%{transform:scaleX(.8);opacity:.5}}
+@keyframes lumi-blink{0%,34%,36%,70%,72%,100%{transform:scaleY(1)}35%,71%{transform:scaleY(.06)}}
+@keyframes lumi-wave{0%,100%{transform:rotate(-40deg)}35%{transform:rotate(-70deg)}72%{transform:rotate(-10deg)}}
+@keyframes lumi-pulse{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes lumi-projection{0%{opacity:0}30%{opacity:1}100%{opacity:.15}}
+@keyframes lumi-panel{0%{opacity:0;transform:scale(.06,.02)}35%{opacity:.95;transform:scale(1,.06)}75%{opacity:1;transform:scale(1.025,1.04)}100%{opacity:1;transform:scale(1)}}
+@keyframes lumi-data{from{opacity:0}to{opacity:1}}
+@keyframes lumi-grow{from{transform:scaleY(.02);opacity:0}to{transform:scaleY(1);opacity:1}}
+@keyframes lumi-ring{from{stroke-dasharray:0 107}to{stroke-dasharray:85 107}}
+@keyframes lumi-scan{from{transform:translateY(0);opacity:.7}to{transform:translateY(89px);opacity:0}}
+@keyframes lumi-talk{0%{transform:scale(.75,.45)}45%{transform:scale(1.15,1.2)}100%{transform:scale(.9,.75)}}
+@keyframes lumi-nod{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(4deg)}}
+@keyframes lumi-gesture{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(-68deg)}}
+@keyframes lumi-celebrate{0%,100%{transform:translateY(0)}45%{transform:translateY(-19px)}}
+@keyframes lumi-spark{0%{transform:scale(.6);opacity:0}35%{opacity:1}100%{transform:scale(1.15);opacity:0}}
+@media(prefers-reduced-motion:reduce){.lumi *{animation:none!important;transition:none!important}.lumi[data-state="analysis"] .hologram,.lumi[data-state="analysis"] .panelData,.lumi[data-state="sleep"] .sleepText{opacity:1}.lumi .scanline{opacity:0}}
+

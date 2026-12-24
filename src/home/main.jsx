@@ -10,6 +10,8 @@ import '../styles/panda-shop.css'
 import './home-panda.css'
 import '../styles/auth.css'
 import './homeAuth.js'
+import './homePage.js'
+import './chronicleBook.js'
 
 const byId = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0]
 

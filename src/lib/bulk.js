@@ -1,10 +1,20 @@
 import { supabase, unwrap } from './supabase.js'
 import { deleteAssignment } from './assignments.js'
 import { deleteLesson } from './lessons.js'
+import { requireRows } from './errors.js'
 
-// Sửa nhiều / Xóa nhiều (gia sư). items = [{ kind: 'lesson'|'assignment', id, title, file_path?, submitted?, chapter_id? }]
+// Sửa nhiều / Xóa nhiều (giáo viên). items = [{ kind: 'lesson'|'assignment', id, title, file_path?, submitted?, chapter_id? }]
 // submitted: số học sinh đã nộp bài tập (để cảnh báo trước khi xóa).
 const TABLE = { lesson: 'lessons', assignment: 'assignments' }
+
+/** @param {'lesson' | 'assignment'} kind @param {string} id @param {boolean} hidden */
+export async function setLibraryItemHidden(kind, id, hidden, { currentOnly = false } = {}) {
+  const query = supabase.from(TABLE[kind]).update({ hidden }).eq('id', id)
+  if (currentOnly) {
+    const rows = unwrap(await query.is('superseded_at', null).select('id'))
+    requireRows(rows, 'Bài không còn là bản hiện hành, đã bị xóa hoặc bạn không có quyền thay đổi.')
+  } else unwrap(await query)
+}
 
 // "3 bài giảng + 2 bài tập"
 export function itemsLabel(items) {
@@ -57,14 +67,15 @@ async function updateItems(items, patch) {
 }
 
 // Xóa từng bài (lần lượt, tránh dồn tải lên Supabase) bằng đúng hàm xóa một bài đang dùng.
-// Bài lỗi không chặn bài khác. Trả { done, failed: [{ item, error }] }
-export async function deleteItems(items) {
+// Bài lỗi không chặn bài khác. Trả { done, failed: [{ item, error }] }. currentOnly: không xóa bản cũ
+/** @param {any[]} items @param {{ currentOnly?: boolean }} [options] */
+export async function deleteItems(items, options) {
   let done = 0
   const failed = []
   for (const it of items) {
     try {
-      if (it.kind === 'lesson') await deleteLesson(it)
-      else if (it.kind === 'assignment') await deleteAssignment(it.id)
+      if (it.kind === 'lesson') await deleteLesson(it, options)
+      else if (it.kind === 'assignment') await deleteAssignment(it.id, options)
       else throw new Error('Loại mục không hỗ trợ.')
       done += 1
     } catch (error) {

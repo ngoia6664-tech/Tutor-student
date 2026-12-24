@@ -6,9 +6,9 @@ import Icon from './Icon.jsx'
 
 // Trạng thái báo lỗi học sinh thấy
 const STATUS_TEXT = {
-  open: 'Đã báo lỗi, gia sư sẽ xem lại',
-  fixed: 'Gia sư đã sửa câu này',
-  dismissed: 'Gia sư đã xem: không lỗi',
+  open: 'Đã báo lỗi, giáo viên sẽ xem lại',
+  fixed: 'Giáo viên đã sửa câu này',
+  dismissed: 'Giáo viên đã xem: không lỗi',
 }
 const STATUS_BADGE = { open: 'badge-warn', fixed: 'badge-ok', dismissed: 'badge-muted' }
 
@@ -80,7 +80,7 @@ export default function ReportQuestion({ exerciseId, report: initial }) {
           <div className="row">
             <button type="submit" className="btn btn-small btn-primary" disabled={sending}>
               <Icon name="send" size={15} />
-              {sending ? 'Đang gửi…' : 'Gửi cho gia sư'}
+              {sending ? 'Đang gửi…' : 'Gửi cho giáo viên'}
             </button>
             <button type="button" className="btn btn-small btn-ghost" onClick={() => setOpen(false)}>
               Huỷ

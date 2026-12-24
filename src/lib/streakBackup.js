@@ -1,6 +1,6 @@
 import { supabase, unwrap } from './supabase.js'
 
-// Sao lưu / khôi phục / sửa chuỗi 🔥 của học sinh (gia sư). Chuỗi nằm ở bảng student_streaks;
+// Sao lưu / khôi phục / sửa chuỗi 🔥 của học sinh (giáo viên). Chuỗi nằm ở bảng student_streaks;
 // đổi CSDL có thể làm mất nên tải file JSON về máy trước, mất thì nạp lại. Ghi chỉ qua RPC tutor_set_streak.
 // TẠM THỜI: khi hết cần khôi phục thì xóa file này, tests/streakBackup.test.js, và khối chuỗi trong StudentDetail / TutorStudents.
 
@@ -19,7 +19,7 @@ export async function fetchStreak(studentId) {
   return { current: row?.current_streak ?? 0, longest: row?.longest_streak ?? 0 }
 }
 
-/** Đặt chuỗi cho một học sinh (máy chủ kiểm quyền gia sư + khoảng 0..5000). */
+/** Đặt chuỗi cho một học sinh (máy chủ kiểm quyền giáo viên + khoảng 0..5000). */
 export async function setStreak(studentId, current, longest = null) {
   unwrap(await supabase.rpc('tutor_set_streak', { p_student: studentId, p_current: current, p_longest: longest }))
 }

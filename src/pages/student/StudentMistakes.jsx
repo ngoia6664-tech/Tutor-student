@@ -6,6 +6,7 @@ import { useAsync } from '../../lib/useAsync.js'
 import { useRemembered } from '../../lib/navMemory.js'
 import { fetchStudentChapters } from '../../lib/chapters.js'
 import { gradeLocal, readMastered, writeMastered } from '../../lib/practice.js'
+import { myHeldRecipients } from '../../lib/examApi.js'
 import { celebrate, mascotSay } from '../../lib/celebrate.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import Loading from '../../components/Loading.jsx'
@@ -17,6 +18,9 @@ import MarkHard from '../../components/MarkHard.jsx'
 import HardNote from '../../components/HardNote.jsx'
 import Icon from '../../components/Icon.jsx'
 import MistakesPanel from '../../components/MistakesPanel.jsx'
+import { TeacherBadge } from '../../components/Badges.jsx'
+import CustomSelect from '../../components/CustomSelect.jsx'
+import { useTeacherNames } from '../../lib/teacherNames.js'
 
 const EXERCISE_FIELDS = 'id, sort_order, kind, question_md, options, assignment:assignments(id, title, chapter_id, chapter:chapters(title))'
 
@@ -30,6 +34,8 @@ export default function StudentMistakes() {
   const { profile } = useAuth()
   const sel = useTreeSelection()
   const [tab, setTab] = useRemembered('student-mistakes-tab', 'wrong', (v) => v === 'wrong' || v === 'hard') // 'wrong' | 'hard'
+  const [teacher, setTeacher] = useState('all') // 'all' | id giáo viên
+  const names = useTeacherNames()
   const [mastered, setMastered] = useState(() => readMastered(profile.id))
   const [showMastered, setShowMastered] = useState(false)
   // Câu vừa bấm đánh dấu / bỏ đánh dấu trên trang này: { exercise_id: true | false }
@@ -38,7 +44,7 @@ export default function StudentMistakes() {
   const [notes, setNotes] = useState({})
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [rows, marks, recs, chapters] = await Promise.all([
+    const [rows, marks, visibleRecs, chapters, held] = await Promise.all([
       supabase
         .from('submission_answers')
         .select(`exercise_id, answer, exercise:exercises(${EXERCISE_FIELDS})`)
@@ -51,23 +57,27 @@ export default function StudentMistakes() {
         .select(`exercise_id, created_at, note, exercise:exercises(${EXERCISE_FIELDS})`)
         .eq('student_id', profile.id)
         .then(({ data, error }) => (error ? [] : data)),
-      supabase.from('assignment_recipients').select('assignment_id, status').eq('student_id', profile.id).then(unwrap),
+      supabase.from('assignment_recipients').select('assignment_id, status, assigned_by').eq('student_id', profile.id).then(unwrap),
       fetchStudentChapters(profile.grade ?? null),
+      myHeldRecipients(),
     ])
+    const recs = [...held, ...visibleRecs]
     const wrongList = rows.filter((r) => r.exercise?.assignment)
     const hardList = marks.filter((r) => r.exercise?.assignment)
     const ids = [...new Set([...wrongList, ...hardList].map((r) => r.exercise_id))]
-    const keys = ids.length
-      ? await supabase.from('answer_keys').select('exercise_id, answer_md, method_md, correct').in('exercise_id', ids).then(unwrap)
-      : []
+    // Chia lô 100 mã: vài trăm mã trong một câu hỏi làm địa chỉ quá dài
+    const keys = (await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
+      supabase.from('answer_keys').select('exercise_id, answer_md, method_md, correct').in('exercise_id', ids.slice(i * 100, i * 100 + 100)).then(unwrap)))).flat()
     const keyById = Object.fromEntries(keys.map((k) => [k.exercise_id, k]))
     const statusOf = Object.fromEntries(recs.map((r) => [r.assignment_id, r.status]))
+    const assignedByOf = Object.fromEntries(recs.map((r) => [r.assignment_id, r.assigned_by]))
     const toItem = (r) => ({
       exercise_id: r.exercise_id,
       ex: r.exercise,
       assignment: r.exercise.assignment,
       chapter_id: r.exercise.assignment.chapter_id,
       key: keyById[r.exercise_id],
+      assigned_by: assignedByOf[r.exercise.assignment.id] || [],
       // Bài gốc chưa nộp: chưa có đáp án để kiểm tra (đáp án chỉ mở sau khi nộp)
       locked: statusOf[r.exercise.assignment.id] === 'todo',
       note: r.note || '',
@@ -102,7 +112,8 @@ export default function StudentMistakes() {
   const hardAll = [...(data?.hard || []), ...wrongAll.filter((r) => !hardIds.has(r.exercise_id))]
     .filter((r) => isMarked(r.exercise_id))
     .sort((a, b) => a.assignment.title.localeCompare(b.assignment.title, 'vi') || a.ex.sort_order - b.ex.sort_order)
-  const all = hardTab ? hardAll : wrongAll
+  const allRaw = hardTab ? hardAll : wrongAll
+  const all = teacher === 'all' ? allRaw : allRaw.filter((r) => r.assigned_by?.includes(teacher))
   const inSel = all.filter((r) => matchItem(r, chapterById, sel))
   const rows = hardTab || showMastered ? inSel : inSel.filter((r) => !mastered.has(r.exercise_id))
   const doneCount = hardTab ? 0 : inSel.length - inSel.filter((r) => !mastered.has(r.exercise_id)).length
@@ -113,7 +124,7 @@ export default function StudentMistakes() {
   rows.forEach((r) => {
     const last = groups.at(-1)
     if (last?.assignment.id === r.assignment.id) last.items.push(r)
-    else groups.push({ assignment: r.assignment, items: [r] })
+    else groups.push({ assignment: r.assignment, assigned_by: r.assigned_by, items: [r] })
   })
 
   const wrongLeft = wrongAll.filter((r) => !mastered.has(r.exercise_id)).length
@@ -149,13 +160,27 @@ export default function StudentMistakes() {
           </div>
         </div>
 
-        <div className="chips" role="tablist" style={{ marginBottom: '0.75rem' }}>
-          <button type="button" role="tab" aria-selected={!hardTab} className={hardTab ? 'chip' : 'chip active'} onClick={() => setTab('wrong')}>
-            Câu sai{data ? ` (${wrongLeft})` : ''}
-          </button>
-          <button type="button" role="tab" aria-selected={hardTab} className={hardTab ? 'chip active' : 'chip'} onClick={() => setTab('hard')}>
-            ⭐ Câu khó{data ? ` (${hardAll.length})` : ''}
-          </button>
+        <div className="row" style={{ gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem' }}>
+          <div className="chips" role="tablist" style={{ margin: 0 }}>
+            <button type="button" role="tab" aria-selected={!hardTab} className={hardTab ? 'chip' : 'chip active'} onClick={() => setTab('wrong')}>
+              Câu sai{data ? ` (${wrongLeft})` : ''}
+            </button>
+            <button type="button" role="tab" aria-selected={hardTab} className={hardTab ? 'chip active' : 'chip'} onClick={() => setTab('hard')}>
+              ⭐ Câu khó{data ? ` (${hardAll.length})` : ''}
+            </button>
+          </div>
+          {names.size > 1 && (
+            <CustomSelect
+              value={teacher}
+              onChange={setTeacher}
+              options={[
+                { value: 'all', label: 'Mọi giáo viên', icon: 'users' },
+                ...[...names].map(([id, name]) => ({ value: id, label: `GV ${name}`, icon: 'users' })),
+              ]}
+              icon="users"
+              ariaLabel="Lọc câu hỏi theo giáo viên giao bài"
+            />
+          )}
         </div>
 
         {loading && <Loading />}
@@ -196,13 +221,16 @@ export default function StudentMistakes() {
 
             {groups.map((g) => (
               <div key={g.assignment.id} className="card">
-                <div className="row row-between">
+                <div className="row row-between" style={{ alignItems: 'baseline', marginBottom: '0.35rem' }}>
                   <h2 style={{ margin: 0 }}>{g.assignment.title}</h2>
                   <Link to={`/student/assignments/${g.assignment.id}`} className="btn btn-ghost btn-small">
                     <Icon name="open" /> Bài gốc
                   </Link>
                 </div>
-                {g.assignment.chapter && <span className="badge badge-primary">{g.assignment.chapter.title}</span>}
+                <div className="row" style={{ gap: '0.4rem', marginBottom: '0.6rem', flexWrap: 'wrap' }}>
+                  {g.assignment.chapter && <span className="badge badge-primary">{g.assignment.chapter.title}</span>}
+                  <TeacherBadge ids={g.assigned_by} names={names} />
+                </div>
                 {g.items.map((r) => (
                   <PracticeQuestion
                     key={`${tab}-${r.exercise_id}`}
@@ -299,7 +327,7 @@ function PracticeQuestion({ item, mastered, onCorrect, mark, note }) {
           <Markdown>{k.method_md}</Markdown>
         </div>
       )}
-      {checked && !k && !locked && <p className="muted small">Gia sư chưa nhập đáp án cho câu này.</p>}
+      {checked && !k && !locked && <p className="muted small">Giáo viên chưa nhập đáp án cho câu này.</p>}
       {locked && <p className="muted small">Bài gốc chưa nộp nên chưa có đáp án. Nộp bài rồi quay lại đây để kiểm tra.</p>}
 
       <div className="row" style={{ marginTop: '0.5rem' }}>
@@ -312,7 +340,7 @@ function PracticeQuestion({ item, mastered, onCorrect, mark, note }) {
             type="button"
             className="btn btn-primary btn-small"
             onClick={check}
-            disabled={locked || !isAnswered(ex, value)}
+            disabled={locked || (ex.kind !== 'essay' && !isAnswered(ex, value))}
           >
             <Icon name="check" /> {ex.kind === 'essay' ? 'Xem đáp án' : 'Kiểm tra'}
           </button>

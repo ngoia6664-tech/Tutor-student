@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
-import { compareDue, formatDate } from '../../lib/format.js'
+import { compareDue, formatDate, officialScore } from '../../lib/format.js'
 import {
   buildTree,
   courseLabel,
@@ -17,12 +17,15 @@ import {
   studentGrade,
   studentLibraryUrlFor,
   subjectLabel,
+  uniqueChapters,
+  withLinked,
 } from '../../lib/chapters.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useNotifications } from '../../contexts/NotificationsContext.jsx'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
-import { DueBadge, StatusBadge, TypeBadge } from '../../components/Badges.jsx'
+import { DueBadge, StudentAssignmentStatus, TeacherBadge, TypeBadge } from '../../components/Badges.jsx'
+import { useTeacherNames } from '../../lib/teacherNames.js'
 import { nodeKey, TreeGroup, TreeLeaf, TreeSide, useOpenNodes } from '../../components/TreeNav.jsx'
 import Icon from '../../components/Icon.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
@@ -35,6 +38,7 @@ import GradeShelf from '../../components/GradeShelf.jsx'
 import ChapterCarousel from '../../components/ChapterCarousel.jsx'
 import LibraryCrumbs from '../../components/LibraryCrumbs.jsx'
 import LibraryNewPanel from '../../components/LibraryNewPanel.jsx'
+import { formatTimeVN, missingExamFallback, myHeldRecipients, myPendingExamResults, pendingExamListRows, studentExamListLabels, withHeldRecipients } from '../../lib/examApi.js'
 
 const OTHER = 'khac' // mục "Các bài khác": bài chưa xếp chủ đề hoặc thuộc chủ đề của lớp khác
 const OTHER_NAME = 'Các bài khác'
@@ -46,7 +50,7 @@ const url = (id) => (id ? `/student/library/${id}` : '/student/library')
 const byTodo = (a, b) =>
   (a.status === 'todo' ? 0 : 1) - (b.status === 'todo' ? 0 : 1) || compareDue(a.assignment.due_date, b.assignment.due_date)
 
-// Thư viện (học sinh), chỉ gồm bài được giao, như Thư viện gia sư nhưng bỏ cấp Lớp:
+// Thư viện (học sinh), chỉ gồm bài được giao, như Thư viện giáo viên nhưng bỏ cấp Lớp:
 export default function StudentLibrary() {
   const { id } = useParams()
   const [params] = useSearchParams()
@@ -63,28 +67,40 @@ export default function StudentLibrary() {
   const [treeShown, setTreeShown] = useState(!id && mon === undefined)
 
   const { data, loading, error, reload } = useAsync(async () => {
-    const [lessonRows, assignmentRows, chapters, folders, courses] = await Promise.all([
+    const [lessonRows, visibleRows, chapters, folders, courses, links, pending, held] = await Promise.all([
       supabase
         .from('lesson_recipients')
-        .select('assigned_at, lesson:lessons(id, title, created_at, chapter_id, folder_id, file_path, video_url)')
+        .select('assigned_at, assigned_by, lesson:lessons(id, title, created_at, chapter_id, folder_id, file_path, video_url)')
         .eq('student_id', profile.id)
         .then(unwrap),
       supabase
         .from('assignment_recipients')
-        .select('status, score, submitted_at, assigned_at, assignment:assignments(id, title, type, due_date, chapter_id, folder_id)')
+        .select('status, score, submitted_at, assigned_at, assigned_by, assignment:assignments(id, title, type, due_date, opens_at, chapter_id, folder_id)')
         .eq('student_id', profile.id)
         .then(unwrap),
       // RLS: học sinh chỉ đọc được các chủ đề có bài được giao cho mình
       supabase.from('chapters').select('id, title, section, grade, subject, sort_order, course_id').then(unwrap),
-      // Thư mục gia sư tạo trong chủ đề (RLS: chỉ của các chủ đề mình thấy)
+      // Thư mục giáo viên tạo trong chủ đề (RLS: chỉ của các chủ đề mình thấy)
       supabase.from('chapter_folders').select('id, name, chapter_id').order('created_at').then(unwrap),
       // RLS: chỉ khóa được giao cho mình
-      supabase.from('courses').select('id, title, sort_order').then(unwrap),
+      supabase.from('courses').select('id, title, sort_order, grade, subject').then(unwrap),
+      // Khóa riêng của giáo viên trỏ tới chủ đề có sẵn + nhãn buổi (RLS: chỉ liên kết của khóa được giao cho mình)
+      supabase.from('course_chapters').select('course_id, chapter_id, sort_order, session_label').then(unwrap),
+      myPendingExamResults().catch(missingExamFallback([])),
+      myHeldRecipients(),
     ])
-    const lessons = lessonRows.filter((r) => r.lesson).map((r) => ({ ...r.lesson, assigned_at: r.assigned_at })).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
-    const assignments = assignmentRows.filter((r) => r.assignment)
+    const assignmentRows = withHeldRecipients(visibleRows, held)
+    const lessons = lessonRows.filter((r) => r.lesson).map((r) => ({ ...r.lesson, assigned_at: r.assigned_at, assigned_by: r.assigned_by })).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+    const examLabels = await studentExamListLabels(assignmentRows)
+    const assignments = [...assignmentRows.filter((r) => r.assignment).map((r) => ({ ...r, examLabel: examLabels.get(r.assignment.id) })),
+      ...pendingExamListRows(assignmentRows, pending)]
+    // Chủ đề hiện thêm trong từng khóa riêng trỏ tới nó (withLinked); khóa gốc của chủ đề không được giao cho mình
+    // thì chỉ hiện ở khóa riêng (không lặp lại ngoài khóa)
+    const assigned = new Set(courses.map((k) => k.id))
+    const linked = new Set(links.map((x) => x.chapter_id))
+    const placed = withLinked(chapters, links, courses).filter((c) => c.linked || assigned.has(c.course_id) || !linked.has(c.id))
     // Chủ đề của khóa mình được giao luôn tính, kể cả khóa của lớp khác; khóa gắn lớp + môn của chủ đề để cây gom đúng chỗ
-    const mine = sortChapters(chapters.filter((c) => myGrade === null || c.grade === null || c.grade === myGrade || c.course_id)).map((c) => ({
+    const mine = sortChapters(placed.filter((c) => myGrade === null || c.grade === null || c.grade === myGrade || c.course_id)).map((c) => ({
       ...c,
       grade: studentGrade(c, myGrade),
     }))
@@ -178,7 +194,7 @@ export default function StudentLibrary() {
 
   const chapterActions = (c) => <StudyNowButton chapterId={c.id} />
 
-  // Có bài của nhiều lớp (khóa lớp khác): chọn lớp riêng như Thư viện gia sư, cây chỉ hiện lớp đang chọn.
+  // Có bài của nhiều lớp (khóa lớp khác): chọn lớp riêng như Thư viện giáo viên, cây chỉ hiện lớp đang chọn.
   // Hiện ở mục lục và cả đầu trang Thư viện (mục lục thu gọn vẫn đổi được lớp)
   const gradePicker = multi && (
     <CustomSelect
@@ -289,12 +305,17 @@ export default function StudentLibrary() {
             ) : cd === undefined ? (
               <GradeShelf chapters={inGroup} count={Number} url={sUrl} courses={courses} singleCourse={kh !== undefined} />
             ) : (
-              <ChapterCarousel key={`${mon}|${kh}|${cd}`} memoKey={`hs|${mon}|${kh}|${cd}`} chapters={inGroup} count={Number} toUrl={url} actions={chapterActions} />
+              <ChapterCarousel key={`${mon}|${kh}|${cd}`} memoKey={`hs|${mon}|${kh}|${cd}`} chapters={uniqueChapters(inGroup)} count={Number} toUrl={url} actions={chapterActions} />
             )}
           </div>
         )}
         {!loading && !error && view && (current || view === OTHER) && (
-          <ChapterView chapter={current} items={itemsOf(view)} folders={(data.folders || []).filter((f) => f.chapter_id === current?.id)} />
+          <ChapterView
+            chapter={current}
+            items={itemsOf(view)}
+            folders={(data.folders || []).filter((f) => f.chapter_id === current?.id)}
+            sessions={chapters.filter((c) => c.id === view && c.session_label)}
+          />
         )}
       </section>
     </div>
@@ -363,8 +384,10 @@ function Progress({ done, total }) {
 }
 
 // Một chủ đề: bài giảng + bài tập (bài chưa làm lên trước).
-function ChapterView({ chapter, items, folders }) {
+// sessions: dòng của chủ đề trong các khóa riêng có nhãn buổi giáo viên đặt ("Buổi 3 · 12/11")
+function ChapterView({ chapter, items, folders, sessions = [] }) {
   const { isNew } = useNotifications()
+  const names = useTeacherNames()
   const { lessons, assignments } = items
   const done = assignments.filter((r) => r.status !== 'todo').length
   const grouped = groupByFolder(folders, lessons, assignments, (x) => (x.assignment || x).folder_id).filter((g) => g.lessons.length + g.assignments.length > 0)
@@ -378,6 +401,7 @@ function ChapterView({ chapter, items, folders }) {
       <div className="row small">
         {l.file_path && <span className="badge">📎 File</span>}
         {l.video_url && <span className="badge">▶️ Video</span>}
+        <TeacherBadge ids={l.assigned_by} names={names} />
         <span className="muted">{formatDate(l.created_at)}</span>
       </div>
     </Link>
@@ -385,17 +409,20 @@ function ChapterView({ chapter, items, folders }) {
 
   const assignmentRow = (r) => {
     const a = r.assignment
+    const score = officialScore(r)
     return (
       <Link key={a.id} to={`/student/assignments/${a.id}`} className="list-item">
         <div className="list-item-title">
           ✏️ {a.title} {isNew(r.assigned_at) && <span className="badge badge-new">Mới</span>}
         </div>
         <div className="row small">
-          <StatusBadge status={r.status} />
-          <TypeBadge type={a.type} />
-          {r.status === 'todo' && <DueBadge date={a.due_date} />}
-          {r.status === 'todo' && a.due_date && <span className="muted">Hạn: {formatDate(a.due_date)}</span>}
-          {r.status === 'checked' && r.score !== null && <span className="badge badge-ok">Điểm: {r.score}</span>}
+          {r.pendingExamTime ? <span className="badge">Điểm mở lúc {formatTimeVN(r.pendingExamTime)}</span>
+            : r.examLabel ? <span className="badge">{r.examLabel}</span> : <StudentAssignmentStatus status={r.status} score={r.score} />}
+          <TeacherBadge ids={r.assigned_by} names={names} />
+          {!r.pendingExamTime && <TypeBadge type={a.type} />}
+          {r.status === 'todo' && !r.examLabel && <DueBadge date={a.due_date} />}
+          {r.status === 'todo' && !r.examLabel && a.due_date && <span className="muted">Hạn: {formatDate(a.due_date)}</span>}
+          {score !== null && <span className="badge badge-ok">{score} điểm</span>}
         </div>
       </Link>
     )
@@ -408,6 +435,16 @@ function ChapterView({ chapter, items, folders }) {
         {chapter && <StudyNowButton chapterId={chapter.id} />}
       </div>
       {!chapter && <p className="muted small">{OTHER_HINT}</p>}
+      {sessions.length > 0 && (
+        <div className="row small" style={{ marginBottom: '0.75rem' }}>
+          {sessions.map((c) => (
+            <span key={c.course_id} className="badge badge-session" title={`Khóa ${c.course?.title || ''}`}>
+              <Icon name="calendar" size={13} />
+              {c.session_label}
+            </span>
+          ))}
+        </div>
+      )}
       {assignments.length > 0 && (
         <div className="progress-row">
           <Progress done={done} total={assignments.length} />
