@@ -7,6 +7,7 @@ import type { AssignmentDraft, AssignmentEditorData } from './assignmentDraft'
 import type { UnassignPreview, UnassignResult, UnassignSelection } from './unassigning'
 import type { LibraryTreeActions } from './libraryTree'
 import type { ReviewExtras, StudyingTopic } from './reviewExtras'
+import type { QuestionResult } from '../questionResult.js'
 import { loadRealTeacherModule } from './access'
 export type { FeedbackItem, StudyingTopic, VersionChoice, VersionComparison, VersionEntry, VersionLesson, VersionQuestion, VersionResult } from './reviewExtras'
 export type { ChapterChange, ChapterInput, CourseLink, ItemsResult, LibraryFolder, LibraryItemRef, OutlineRow } from './libraryTree'
@@ -247,12 +248,33 @@ export interface LibraryExercise {
 }
 
 export interface GradingSubmission extends QueueItem {
+  /** Giờ nộp gốc của máy chủ (ISO), để so và xếp; submittedAt chỉ để hiện. null: không có giờ nộp */
+  submittedAtIso: string | null
   /** Hạn nộp dd/mm/yyyy, '' = không có hạn */
   dueDate: string
   /** Nộp sau ngày hạn, cùng luật hộp Danh sách học sinh. Kiểm tra chung luôn false (hạn cứng). */
   isLate: boolean
   /** Kiểm tra chung nộp trắng (tự nộp hoặc hết giờ), máy đã tự ghi 0 điểm nên nằm ở "Đã chấm" */
   isBlank: boolean
+  // Ba trường dưới undefined = máy chủ chưa dán SQL GOP-Y-2 hoặc lần này đọc dấu quá giờ (đừng hiểu là 0 hay chưa xem): ẩn mục "Máy đã chấm" và nút "Đã xem".
+  /** Máy tự chấm (bài tự học, Kiểm tra chung nộp trắng), giáo viên chưa lưu điểm. Bài nộp trước khi dán SQL: luôn false */
+  autoGraded?: boolean
+  /** Dấu "Đã xem" của lượt này, dùng chung mọi giáo viên chấm được bài. ISO; null = chưa xem. Bài nộp trước khi dán SQL: lấy giờ nộp */
+  reviewedAt?: string | null
+  /** Số câu có result 'review', máy chủ đếm */
+  reviewCount?: number
+}
+
+/** Bài học sinh mới nộp, cho chuông */
+export interface NewSubmissions {
+  /** Cần chấm, máy chủ nhận sau lần xem trước. Không phải tổng số bài cần chấm */
+  pendingCount: number
+  /** Máy đã chấm, nhận sau lần xem trước và chưa ai bấm "Đã xem" */
+  autoCount: number
+  /** Đưa nguyên chuỗi này vào markSubmissionsSeen, đừng dùng submittedAtIso: bài chốt hết giờ có giờ nộp sớm hơn lúc tới máy chủ */
+  seenUpTo: string
+  /** Mới nhất trước, tối đa 20 bài (hai số đếm ở trên thì đủ). id như gradingQueue() */
+  items: { id: string; attemptNo: number; studentName: string; className: string; examTitle: string; submittedAtIso: string; autoGraded: boolean }[]
 }
 
 /** Một câu trên trang Chấm bài. Điểm là số chưa làm tròn: làm tròn khi hiện, cộng bằng questionTotal. */
@@ -262,13 +284,17 @@ export interface GradingQuestion extends GradingQuestionItem {
   part: { roman: string; title: string } | null
   /** Số câu học sinh thấy: đánh lại từ 1 trong từng phần. `no` là số thứ tự duy nhất cả bài, chỉ làm khóa giao diện. */
   partNo: number
+  /** Lời giải (Markdown, có LaTeX và hình). '' = giáo viên chưa nhập */
+  methodMd: string
+  /** Đúng, đúng một phần, sai, bỏ trống cả câu, cần xem (máy không kết luận được). Theo điểm đã lưu, không theo ô đang gõ. */
+  result: QuestionResult
   /** Điểm máy đề xuất. null: máy không chấm câu này */
   autoScore: number | null
   /** Điểm giáo viên đã lưu. null: chưa có điểm từng câu (kể cả bài đã chấm trước đây hoặc chấm bằng ô Tổng điểm) */
   teacherScore: number | null
   /** Bài chưa có điểm và câu này cần giáo viên xem: tự luận, hoặc điền khuyết máy không chắc */
   needsReview: boolean
-  /** Đúng/Sai và Điền khuyết: hiện từng ý (id, text hỗ trợ LaTeX, bài làm, đáp án, isCorrect); null thì hiện studentAnswer/correctAnswer như cũ */
+  /** Đúng/Sai và Điền khuyết: hiện từng ý (id, text hỗ trợ LaTeX, bài làm, đáp án, isCorrect; ô điền khuyết: true = khớp, null = chưa khớp, không có false); null thì hiện studentAnswer/correctAnswer như cũ */
   items: { id: string; text: string; student: string; correct: string; isCorrect: boolean | null }[] | null
 }
 
@@ -385,7 +411,7 @@ interface TeacherDataBase extends ReviewExtras, LibraryTreeActions {
   library(): Promise<LibraryData>
   /** null khi không đọc được dòng theo quyền hiện tại hoặc bài đã bị xóa. */
   libraryDetail(kind: LibraryKind, id: string): Promise<LibraryDetail | null>
-  /** Bài đã nộp của mình, kể cả bài qua khóa mình giao. Câu hỏi tải khi mở. */
+  /** Bài đã nộp của mình, kể cả bài qua khóa mình giao. Mới nộp trước, thiếu giờ nộp xếp cuối. Câu hỏi tải khi mở. */
   gradingQueue(): Promise<GradingSubmission[]>
   /** Chi tiết một bài nộp (câu hỏi, câu trả lời, điểm máy chấm, ảnh): trả phần cần ghép vào mục trong hàng đợi */
   gradingDetail(id: string): Promise<GradingDetail>
@@ -396,6 +422,13 @@ interface TeacherDataBase extends ReviewExtras, LibraryTreeActions {
    *  Không gửi notes thì không đụng lời phê. Kiểm tra chung: em đã nộp đọc được lời phê ngay, TRƯỚC giờ công bố. */
   saveGrade(id: string, score: number, feedback: string, attemptNo?: number, status?: string, questionScores?: Record<string, number>, notes?: Record<string, string>): Promise<{ score: number; feedback: string }>
   reopenSubmission(id: string, attemptNo: number, feedback?: string, status?: string): Promise<void>
+  /** Ghi dấu "Đã xem", mỗi lần tối đa 200 bài. attemptNo = attemptNumber đang hiện. Một bài sai quyền hoặc đã đổi lượt thì cả lần gọi không ghi gì.
+   *  saveGrade tự ghi dấu, không cần gọi thêm. Xong thì gọi lại gradingQueue. */
+  markReviewed(items: { id: string; attemptNo: number }[]): Promise<void>
+  /** Nhẹ, gọi định kỳ được. null: máy chủ chưa dán SQL GOP-Y-2, ẩn phần này. Bài vừa nộp hiện sau khoảng 5 giây. */
+  newSubmissions(): Promise<NewSubmissions | null>
+  /** Dời mốc xem của riêng mình, không lùi được. upTo = seenUpTo của lần newSubmissions() đang hiện */
+  markSubmissionsSeen(upTo: string): Promise<void>
   assignOptions(kind: AssignKind, id: string): Promise<AssignOptions>
   /** Điểm tối đa từng câu của bài tập + lý do khóa, cho hộp Giao bài */
   questionMaxScores(assignmentId: string): Promise<QuestionMaxScores>

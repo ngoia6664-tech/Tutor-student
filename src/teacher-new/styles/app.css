@@ -774,6 +774,23 @@ textarea {
   background: #e11d48;
 }
 
+.notif-count {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: #c81e3e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 .account-chip {
   display: inline-flex;
   align-items: center;
@@ -2714,6 +2731,10 @@ input,
 }
 
 .notif-item-row small { display: block; margin-top: 2px; }
+.notif-new { display: grid; gap: 4px; }
+.notif-new-list { display: grid; gap: 6px; max-height: min(290px, 45dvh); overflow-y: auto; }
+button.notif-item-row { display: grid; gap: 1px; width: 100%; border: 0; color: var(--ink); font-family: inherit; text-align: left; cursor: pointer; }
+button.notif-item-row:is(:hover, :focus-visible) { background: var(--surface2); }
 
 /* ---- Trang Tổng quan theo ảnh mẫu ---- */
 .kpi-grid.kpi-3 {
@@ -9115,6 +9136,8 @@ body:has(.reports-viewport) .toast-banner { bottom: 84px; }
 
 .grading-header-slot > button, .reports-header-slot > button { flex-shrink: 0; white-space: nowrap; }
 .grading-notice { padding: 8px 12px; color: var(--danger); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.grading-notice.is-new { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; padding-block: 5px; color: var(--ink); }
+.grading-notice.is-new button { flex: none; white-space: nowrap; }
 
 /* Danh sách từng ý (Đúng/Sai, Điền khuyết) trong màn Chấm bài */
 .q-items-block {

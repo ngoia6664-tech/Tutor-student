@@ -10,16 +10,17 @@ import { CrashGuard, StartupError, StartupWait } from './components/StartupScree
 import Toast from './components/Toast'
 import DailyWelcome from './components/DailyWelcome'
 import SettingsDialog from './components/SettingsDialog'
+import { useGoogleAccount } from './components/GoogleAccount'
 import './styles/data-mode.css'
 import './styles/forest-theme.css'
 import {
-  createTeacherData,
   type DataMode,
   type GradingSubmission,
   type LibraryMaterial,
   type Me,
   type OverviewData,
   type Student,
+  createTeacherData,
   type TeacherData,
   type GradingQuestion,
 } from '../lib/teacherData'
@@ -43,8 +44,10 @@ import { viDate } from './utils/studentProgress'
 import ReportsPage from './pages/ReportsPage'
 import { PageWait } from './components/Waiting'
 import { failedJobs, jobsDue, SHARED, TAB_JOB, type Job, type Part, type Parts } from './utils/loadOrder'
-import { quickSearch, type QuickSearchItem } from './utils/quickSearch'
+import { classText, quickSearch, type QuickSearchItem } from './utils/quickSearch'
 import { useReportedQuestions } from './utils/useReportedQuestions'
+import { hasSubmission, isHandled, useNewSubmissions, type NewItem } from './utils/newSubmissions'
+import { formatDateTime } from '../lib/format.js'
 import { mergeGradingQueue } from './utils/gradingRefresh'
 import { waitingRows } from './utils/reportedQuestions'
 import { exitPresenterFullscreen } from './utils/lessonPresenter'
@@ -220,6 +223,14 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
   const queueChanges = useRef(new Map<string, number>())
   const queueVersion = useRef(0)
   const queueSource = useRef(src)
+  const queueData = useRef(data.queue)
+  queueData.current = data.queue
+  const { news, items: newItems, see: seeNews } = useNewSubmissions(src)
+  // Số ở đầu chuông lúc mở: mở là về 0 ở máy chủ nhưng khung đang đọc vẫn phải ghi số vừa thấy
+  const [bellCounts, setBellCounts] = useState<{ pendingCount: number; autoCount: number } | null>(null)
+  // Bài đã báo mà đọc lại hàng đợi vẫn không có (cho làm lại, gỡ bài): thôi nhắc
+  const [goneItems, setGoneItems] = useState<NewItem[]>([])
+  const [gradingTarget, setGradingTarget] = useState<{ id: string; attemptNo: number }>()
   const detailGeneration = useRef(0)
   const [detailEpoch, setDetailEpoch] = useState(0)
   async function refreshQueue() {
@@ -236,6 +247,8 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
       setDetailEpoch((n) => n + 1)
       setGradingQueue((previous) => mergeGradingQueue(previous, rows,
         new Set([...queueChanges.current].filter(([, v]) => v > version).map(([id]) => id))))
+      setGoneItems(newItems.filter((item) => !hasSubmission(rows, item)))
+      return rows
     } catch (error) {
       if (turn === queueRead.current) setQueueError(`Chưa tải lại được hàng đợi. ${error instanceof Error ? error.message : 'Hãy thử lại.'}`)
     } finally { if (turn === queueRead.current) setQueueRefreshing(false) }
@@ -291,6 +304,24 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
   const reportRows = reports.data ? waitingRows(reports.data) : null
   const reportsOverview = { ...(overview ?? EMPTY_OVERVIEW), questionReports: reportRows, versionNotices: data.versions ?? null, reporterNames: { ...overview?.reporterNames, ...Object.fromEntries((reports.data ?? []).flatMap((q) => q.reports.map((r) => [r.studentId, r.studentName]))) } }
   function openReport(key: string) { navigateWithGuard(() => { setReportTarget(key); setRole('teacher'); setTab('reports') }) }
+  const bellItems = newItems.filter((item) => !goneItems.some((gone) => gone.id === item.id && gone.attemptNo === item.attemptNo) && !isHandled(gradingQueue, item))
+  const missingCount = data.queue ? bellItems.filter((item) => !hasSubmission(gradingQueue, item)).length : 0
+  function openNewSubmission(item: NewItem) {
+    setNotifOpen(false)
+    const ready = hasSubmission(gradingQueue, item)
+    if (ready && role === 'teacher' && tab === 'grading' && gradingId === item.id) return
+    navigateWithGuard(() => {
+      setRole('teacher')
+      setTab('grading')
+      setGradingTarget(item)
+      if (ready || !data.queue) return
+      void refreshQueue().then((rows) => {
+        if (!rows || hasSubmission(rows, item)) return
+        setGradingTarget(undefined)
+        setToast('Bài này không còn trong danh sách chấm. Có thể em vừa được cho làm lại.')
+      })
+    })
+  }
   const openReports = reportRows?.filter((report) => report.status === 'open') ?? []
   const [mobileMenu, setMobileMenu] = useState(false)
   const [rail, setRail] = useState(() => readPref('teacher_rail') === '1')
@@ -347,12 +378,14 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
   const navItems = role === 'teacher' ? TEACHER_NAV : ADMIN_NAV
   const activeNavIdx = navItems.findIndex((it) => it.id === (role === 'teacher' ? tab : adminTab))
   const navLabel = navItems[activeNavIdx].label
+  // Khung soạn / nhập bài và hộp sửa câu tự hỏi qua LIBRARY_EDITOR_LEAVE; Chấm bài hỏi qua navigateWithGuard
+  function leave(go: () => void) {
+    if (window.dispatchEvent(new CustomEvent(LIBRARY_EDITOR_LEAVE, { cancelable: true, detail: go }))) navigateWithGuard(go)
+  }
+  const google = useGoogleAccount({ src, leave, setOpen: setSettingsOpen })
   useTabRoute({
     tab: role === 'teacher' ? tab : null,
-    // Khung soạn / nhập bài và hộp sửa câu tự hỏi qua LIBRARY_EDITOR_LEAVE; Chấm bài hỏi qua navigateWithGuard
-    leave: (go) => {
-      if (window.dispatchEvent(new CustomEvent(LIBRARY_EDITOR_LEAVE, { cancelable: true, detail: go }))) navigateWithGuard(go)
-    },
+    leave,
     open: (next) => {
       exitPresenterFullscreen()
       setRole('teacher')
@@ -507,7 +540,21 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
         // Còn lượt đọc bắt đầu trước khi lưu thì đọc lại, kẻo số cũ về muộn đè số mới
         if (busy.includes('overview')) refreshOverview()
         rereadBusyQueue()
+        void rereadQuestions(id)
       })
+  }
+
+  /** Lưu xong thì đọc lại các câu để lấy kết quả mới của máy chủ. Lỗi thì thôi: điểm đã lưu, applyGrade đã bỏ kết quả theo điểm cũ. */
+  async function rereadQuestions(id: string) {
+    const turn = detailGeneration.current
+    const version = queueVersion.current
+    const rows = queueData.current
+    try {
+      // src, không phải queueSource: saveGrade chỉ xóa bộ nhớ đệm chi tiết của chính nguồn đã lưu
+      const { questions } = await src.gradingDetail(id)
+      if (!questions || turn !== detailGeneration.current || rows !== queueData.current || (queueChanges.current.get(id) ?? 0) > version) return
+      setGradingQueue((prev) => prev.map((q) => (q.id === id ? { ...q, questions } : q)))
+    } catch { /* xem ghi chú ở đầu hàm */ }
   }
 
   function removeReopened(id: string, attemptNo: number) {
@@ -568,6 +615,14 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
     [src, real, detailEpoch]
   )
 
+  async function handleMarkReviewed(items: { id: string; attemptNo: number }[]) {
+    await src.markReviewed(items)
+    const reviewedAt = new Date().toISOString()
+    setGradingQueue((prev) => prev.map((q) => (items.some((item) => item.id === q.id) ? { ...q, reviewedAt } : q)))
+    // Lượt làm mới bắt đầu trước đó sẽ về với dấu cũ: đọc lại
+    if (queueRefreshing) void refreshQueue()
+  }
+
   function applyGrade(id: string, score: number, feedback: string, questionScores?: Record<string, number>, notes?: Record<string, string>) {
     queueChanges.current.set(id, ++queueVersion.current)
     if (real && gradingQueue.some((q) => q.id === id && q.status === 'pending')) {
@@ -582,12 +637,16 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
               status: 'graded',
               score,
               feedback,
+              autoGraded: false,
+              reviewedAt: new Date().toISOString(),
               // Giáo viên đã cho điểm khác 0 thì không còn là bài máy ghi 0
               isBlank: q.isBlank && score === 0,
               // Cùng luật máy chủ: không gửi điểm câu mà đổi tổng thì điểm câu đã lưu bị bỏ
               questions: q.questions.map((item: GradingQuestion) => {
                 const teacherScore = questionScores ? questionScores[item.exerciseId] : score === q.score ? item.teacherScore : null
                 return { ...item, teacherScore, score: teacherScore ?? item.autoScore ?? item.score, needsReview: false,
+                  // Kết quả theo điểm câu cũ không còn đúng: bỏ, màn hình suy lại tới khi đọc xong từ máy chủ
+                  result: item.teacherScore != null && item.maxScore > 0 ? undefined : item.result,
                   teacherNote: notes?.[item.exerciseId] ?? item.teacherNote }
               }),
             }
@@ -954,16 +1013,21 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                 <button
                   ref={bellRef}
                   type="button"
-                  aria-label="Thông báo"
+                  aria-label={news?.pendingCount ? `Thông báo, ${news.pendingCount} bài mới cần chấm` : 'Thông báo'}
                   title="Thông báo nộp bài"
                   onClick={() => {
+                    if (!notifOpen) {
+                      setBellCounts(news)
+                      void seeNews()
+                    }
                     setNotifOpen((v) => !v)
                     setAccountOpen(false)
                     setSearchOpen(false)
                   }}
                 >
                   <Icon name="bell" size={18} />
-                  <span className="notif-dot" />
+                  {news?.pendingCount ? <span className="notif-count" aria-hidden="true">{news.pendingCount > 99 ? '99+' : news.pendingCount}</span>
+                    : (openReports.length > 0 || newFeedback) && <span className="notif-dot" />}
                 </button>
                 {!slim && <><button
                   type="button"
@@ -987,7 +1051,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
               {notifOpen && (
                 <div className="header-popover" role="dialog" aria-label="Thông báo mới" style={{ width: '340px' }}>
                   <div className="panel-head">
-                    <strong>Thông báo mới{reportRows && pendingCount !== null ? ` (${pendingCount + openReports.length})` : ''}</strong>
+                    <strong>Thông báo mới</strong>
                     {real && data.queue === null ? (
                       <a className="btn-link" href={GRADING_PATH} target="_top">Mở Chấm bài ở giao diện cũ</a>
                     ) : (
@@ -995,6 +1059,24 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     )}
                   </div>
                   <div className="stack-col" style={{ gap: '6px' }}>
+                    {/* Bài mới nộp từ lần xem trước; máy chủ chưa có phần này (null) thì ẩn */}
+                    {news && (
+                      <section className="notif-new" aria-label="Bài mới nộp">
+                        {!!bellCounts?.pendingCount && <strong>{bellCounts.pendingCount} bài mới cần chấm</strong>}
+                        {!!bellCounts?.autoCount && <small className="muted">{bellCounts.autoCount} bài mới máy đã chấm</small>}
+                        {!bellCounts?.pendingCount && !bellCounts?.autoCount && <small className="muted">{bellItems.length ? 'Các bài vừa báo' : 'Chưa có bài mới nộp.'}</small>}
+                        {bellItems.length > 0 && <div className="notif-new-list">
+                          {bellItems.map((item) => (
+                            <button key={item.id} type="button" className="notif-item-row" onClick={() => openNewSubmission(item)}>
+                              <span><strong>{item.studentName}</strong> · {classText(item.className)}</span>
+                              <span>{item.examTitle}</span>
+                              <small className="muted">Nộp {formatDateTime(item.submittedAtIso)}{item.autoGraded && ' · Máy đã chấm'}</small>
+                            </button>
+                          ))}
+                        </div>}
+                      </section>
+                    )}
+
                     {reportRows === null && (reports.loading ? <small className="muted" role="status">Đang tải báo lỗi đề…</small>
                       : <LoadRetry label="Báo lỗi đề" onRetry={retryFailed} />)}
                     {/* Báo lỗi câu hỏi từ học sinh (AL-09) */}
@@ -1013,16 +1095,6 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                           <small className="muted">Mới</small>
                         </div>
                         <span style={{ fontSize: '12px' }}>{rep.note}</span>
-                      </div>
-                    ))}
-
-                    {/* Bài nộp mới */}
-                    {data.queue === undefined && <small className="muted" role="status">Đang tải bài nộp…</small>}
-                    {data.queue === null && <LoadRetry label="Bài nộp" onRetry={retryFailed} />}
-                    {gradingQueue.slice(0, 3).map((g) => (
-                      <div key={g.id} className="notif-item-row">
-                        <strong>{g.studentName}</strong> vừa nộp <span>{g.examTitle}</span>
-                        <small className="muted">{g.submittedAt}</small>
                       </div>
                     ))}
 
@@ -1191,6 +1263,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     initialId={restoredGradingId.current}
                     onSelectId={handleSelectSubmission}
                     onReopen={data.me.role === 'teacher' ? handleReopen : undefined}
+                    onMarkReviewed={handleMarkReviewed}
                     trackingSource={src}
                     onRetaken={handleRetaken}
                     onTrackAssignment={(id) => setTracking({ id })}
@@ -1200,6 +1273,9 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     onDraftsChange={setGradingDrafts}
                     onDirtyChange={setGradingDirty}
                     leaveGuardRef={gradingLeaveGuardRef}
+                    target={gradingTarget}
+                    onTargetOpened={() => setGradingTarget(undefined)}
+                    newCount={missingCount}
                     onReload={() => void refreshQueue()}
                     refreshing={queueRefreshing}
                     refreshError={queueError}
@@ -1257,6 +1333,8 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+        name={data.me.name}
+        google={google}
         dark={dark}
         onDarkChange={setDark}
         rail={rail}

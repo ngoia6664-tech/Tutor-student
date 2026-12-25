@@ -17,7 +17,7 @@ import { isLooseCourse, type Chapter, type Course, type ItemsResult, type Librar
 import { libraryEditorUrl, libraryImportUrl } from '../../lib/libraryEditorFrame'
 import { errMsg } from '../../lib/errors.js'
 import { confirmDeleteMany } from '../../lib/dialog.js'
-import { MISSING_ITEM } from '../../lib/teacherData/libraryTree'
+import { MISSING_ITEM, NO_SECTION } from '../../lib/teacherData/libraryTree'
 import { LoadRetry, useDataMode } from '../components/DataMode'
 import { buildTree, filterMaterials, materialsIn, nodePath, survivingSelection, treePath, type SourceFilter, type TreeNode, type TreeSelection } from '../utils/libraryNav'
 import { canPick, deleteManyText, groupByFolder, isMine, itemRef, placeOf, submittedCount, submittedText } from '../utils/khoTree'
@@ -445,11 +445,15 @@ export default function LibraryPage({
   }
 
   const khoActions: KhoActions = { source, staff, courses, chapters, open: setKhoDialog, run: runKho, onAssignCourse: setAssignCourseModalItem,
-    onNotify: (selection, title) => openNotify(title, materialsIn(items, courses, chapters, selection), 'courseId' in selection ? selection.courseId : undefined) }
+    onNotify: notifyNode }
+
+  function notifyNode(selection: TreeSelection, title: string) {
+    openNotify(title, materialsIn(items, courses, chapters, selection), 'courseId' in selection ? selection.courseId : undefined, selection.type !== 'course')
+  }
 
   /** Bài đang ẩn thì học sinh không thấy: không đưa vào danh sách Báo */
-  function openNotify(title: string, list: LibraryMaterial[], courseId?: string) {
-    setKhoDialog({ type: 'notify', title, items: list.filter((m) => !m.hidden && !m.hiddenInCourses?.includes(courseId!)) })
+  function openNotify(title: string, list: LibraryMaterial[], courseId?: string, all = false) {
+    setKhoDialog({ type: 'notify', title, all, items: list.filter((m) => !m.hidden && !m.hiddenInCourses?.includes(courseId!)) })
   }
 
   function selectSource(value: typeof sourceFilter) {
@@ -610,6 +614,11 @@ export default function LibraryPage({
 
   const selectedCourseId = treeSelection.type === 'course' ? treeSelection.courseId : null
   const selectedCourse = selectedCourseId && !isLooseCourse(selectedCourseId) ? courses.find((c) => c.id === selectedCourseId) : null
+
+  // Đang mở một chủ đề hoặc một chương trong khóa của mình: báo cả nhóm bài đó
+  const notifyScope = !myCourse ? null
+    : treeSelection.type === 'topic' ? { what: 'chủ đề', title: chapters.find((c) => c.id === treeSelection.chapterId)?.title ?? '' }
+    : treeSelection.type === 'section' && treeSelection.section !== NO_SECTION ? { what: 'chương', title: treeSelection.section } : null
 
   // Bài mới vào luôn chủ đề đang xem
   const createChapterId = treeSelection.type === 'topic' ? treeSelection.chapterId : undefined
@@ -961,13 +970,17 @@ export default function LibraryPage({
               </div>
             </> : <>{pickButton}{createButton}</>}
           </div>
-          {(!small || treeSelection.type === 'imported' || selectedCourse) && <div className="kho-path">
-            <strong>{small && selectedCourse ? 'Cả khóa này' : <>{breadcrumbText}{treeSelection.type !== 'imported' && ` (${filtered.length})`}</>}</strong>
+          {(!small || treeSelection.type === 'imported' || selectedCourse || notifyScope) && <div className="kho-path">
+            <strong>{small && selectedCourse ? 'Cả khóa này' : small && notifyScope ? `Cả ${notifyScope.what} này` : <>{breadcrumbText}{treeSelection.type !== 'imported' && ` (${filtered.length})`}</>}</strong>
             {treeSelection.type === 'imported' && (
               <button type="button" className="btn-secondary btn-xs" onClick={() => setTreeSelection({ type: 'all' })}>Xem cả Kho</button>
             )}
             {selectedCourse && (
               <button type="button" className="btn-primary btn-xs" onClick={() => setAssignCourseModalItem(selectedCourse)}>Giao khóa</button>
+            )}
+            {notifyScope && (
+              <button type="button" className="btn-primary btn-xs" aria-haspopup="dialog" disabled={mutationBusy}
+                onClick={() => notifyNode(treeSelection, notifyScope.title)}><Icon name="bell" size={14} /> Báo cả {notifyScope.what}</button>
             )}
           </div>}
           {picking && (

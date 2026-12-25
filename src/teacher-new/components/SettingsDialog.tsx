@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef } from 'react'
+import GoogleAccount, { type GoogleAccountState } from './GoogleAccount'
 import Icon from './Icon'
 import '../styles/settings.css'
 
 export interface SettingsDialogProps {
   open: boolean
   onClose: () => void
+  name: string
+  google: GoogleAccountState
   dark: boolean
   onDarkChange: (dark: boolean) => void
   rail: boolean
@@ -65,6 +68,8 @@ function ThemePreview({ variant }: { variant: 'light' | 'dark' }) {
 export default function SettingsDialog({
   open,
   onClose,
+  name,
+  google,
   dark,
   onDarkChange,
   rail,
@@ -87,7 +92,8 @@ export default function SettingsDialog({
     } else if (!open && wasOpen.current) {
       const opener = openerRef.current
       openerRef.current = null
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      // Đóng để nhường hộp hỏi khác thì không giành tiêu điểm của hộp đó
+      if (opener?.isConnected && !document.querySelector('[aria-modal="true"]')) opener.focus({ preventScroll: true })
     }
     wasOpen.current = open
   }, [open])
@@ -129,6 +135,8 @@ export default function SettingsDialog({
         </div>
 
         <div className="settings-sections">
+          <GoogleAccount name={name} google={google} />
+
           <fieldset className="settings-section">
             <legend className="settings-section-title">Giao diện</legend>
             <div className="settings-theme-grid">

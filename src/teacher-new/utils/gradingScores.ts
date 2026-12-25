@@ -1,5 +1,6 @@
 // Điểm từng câu ở trang Chấm bài: đọc ô điểm, nhãn từng câu, tổng và những gì gửi khi lưu. Hàm thuần.
 import { questionTotal, type GradingQuestion } from '../../lib/teacherData'
+import type { QuestionResult } from '../../lib/questionResult.js'
 import type { GradingQuestionItem, GradingSubmission } from '../data/mockData'
 
 /** Câu trong hàng đợi: đã tải chi tiết thì có đủ trường của GradingQuestion. */
@@ -51,20 +52,48 @@ const isEssay = (q: Question) => /Tự luận|Tính toán/.test(q.type)
 /** Câu cần giáo viên xem mà chưa có điểm nào của giáo viên. Không phải câu sai. */
 export const isUnseen = (q: Question, edits: ScoreEdits) =>
   !edits[questionKey(q)]?.trim() && q.teacherScore == null &&
-  Boolean(q.needsReview || q.autoScore == null || (q.isCorrect === null && (isEssay(q) || q.type.includes('Điền khuyết'))))
+  // Tự luận "bỏ trống" vẫn nhắc: bài viết tay có thể nằm trong ảnh
+  (q.result ? q.result === 'review' || (q.result === 'blank' && isEssay(q))
+    : Boolean(q.needsReview || q.autoScore == null || (q.isCorrect === null && (isEssay(q) || q.type.includes('Điền khuyết')))))
 
 /** Chữ trong ô điểm. Câu chưa xem mà máy chưa cho điểm nào thì để trống, không điền 0. */
 export const scoreText = (q: Question, edits: ScoreEdits) =>
   edits[questionKey(q)] ?? (q.teacherScore == null && (q.autoScore === null || (!q.score && isUnseen(q, edits))) ? '' : fmtPoints(q.score))
 
-export function questionStatus(q: Question, graded: boolean): { text: string; tone: '' | 'is-ok' | 'is-bad' | 'is-warn' } {
-  if (isEssay(q)) return q.teacherScore == null && !graded ? { text: 'Tự luận, chưa chấm', tone: 'is-warn' } : { text: 'Tự luận', tone: '' }
-  if (q.isCorrect === null) {
-    if (q.teacherScore != null) return { text: 'Giáo viên đã chấm', tone: '' }
-    return { text: q.type.includes('Điền khuyết') ? 'Chưa khớp đáp án, thầy cô xem lại' : 'Cần xem lại', tone: 'is-warn' }
+const isEmptyAnswer = (text: string) => ['', '—', '(Không trả lời)'].includes(text.trim())
+
+/** Kết quả máy chấm. Vừa lưu, chưa đọc lại được `result` thì suy từ đúng/sai và điểm máy đã có, không chắc thì 'review'. */
+function machineResult(q: Question): QuestionResult {
+  if (q.result) return q.result
+  if (q.items?.length ? q.items.every((item) => isEmptyAnswer(item.student)) : isEmptyAnswer(q.studentAnswer)) return 'blank'
+  if (q.isCorrect) return 'correct'
+  if ((q.autoScore ?? (q.isCorrect === false ? q.score : 0)) > 0) return 'partial'
+  return q.isCorrect === false ? 'wrong' : 'review'
+}
+
+/** Kết quả đang hiện: điểm giáo viên (đang gõ hoặc đã lưu) quyết định trước, rồi mới tới máy. hasPhotos: em có nộp ảnh bài làm. */
+export function resultOf(q: Question, edits: ScoreEdits = {}, hasPhotos = false): QuestionResult {
+  const machine = machineResult(q)
+  const given = edits[questionKey(q)]?.trim() ? pointsOf(q, edits) : q.teacherScore
+  if (given != null && q.maxScore > 0) {
+    return given >= q.maxScore ? 'correct' : given > 0 ? 'partial' : machine === 'blank' && !(hasPhotos && isEssay(q)) ? 'blank' : 'wrong'
   }
-  if (q.isCorrect) return { text: 'Máy chấm: Đúng', tone: 'is-ok' }
-  return (q.autoScore ?? q.score) > 0 ? { text: 'Đúng một phần', tone: 'is-warn' } : { text: 'Máy chấm: Sai', tone: 'is-bad' }
+  return machine === 'blank' && hasPhotos && isEssay(q) ? 'review' : machine
+}
+
+const RESULTS: Record<QuestionResult, { text: string; tone: '' | 'is-ok' | 'is-bad' | 'is-warn' }> = {
+  correct: { text: 'Đúng', tone: 'is-ok' },
+  partial: { text: 'Đúng một phần', tone: 'is-warn' },
+  wrong: { text: 'Sai', tone: 'is-bad' },
+  blank: { text: 'Bỏ trống', tone: '' },
+  review: { text: 'Cần xem', tone: 'is-warn' },
+}
+
+export function questionStatus(q: Question, edits: ScoreEdits = {}, hasPhotos = false) {
+  const result = resultOf(q, edits, hasPhotos)
+  const { text, tone } = RESULTS[result]
+  const cells = q.type.includes('Điền khuyết') && result !== 'correct' && result !== 'blank' ? q.items ?? [] : []
+  return { result, tone, text: cells.length ? `${text} · khớp ${cells.filter((c) => c.isCorrect).length}/${cells.length} ô` : text }
 }
 
 /**

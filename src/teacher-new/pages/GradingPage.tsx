@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom'
 import Icon from '../components/Icon'
 import AnswerItems from '../components/AnswerItems'
+import { ResultGroups, Solution } from '../components/QuestionResults'
 import { type GradingSubmission as QueueItem, type GradingQuestionItem } from '../data/mockData'
 import { DevLock, num, useDataMode } from '../components/DataMode'
 import { renderMathMarkdown } from '../utils/mathRenderer'
@@ -24,16 +25,18 @@ import {
   type GradingDraftMap,
 } from '../utils/gradingDrafts'
 import { fmtPoints, questionLabel, changedNotes, gradePlan, isUnseen, parsePoints, pointsOf, questionKey, questionStatus, scoreText, type Question, type ScoreEdits } from '../utils/gradingScores'
-import { groupSubmissions, isWaiting, matchesName, nextToGrade } from '../utils/gradingList'
+import { groupSubmissions, isWaiting, matchesName, nextToGrade, orderAuto, recentExams, tabOf, type GradingTab } from '../utils/gradingList'
 import '../styles/grading.css'
 
-type GradingSubmission = QueueItem & Partial<Pick<TeacherSubmission, 'dueDate' | 'isLate' | 'isBlank'>>
+type GradingSubmission = QueueItem & Partial<Pick<TeacherSubmission, 'dueDate' | 'isLate' | 'isBlank' | 'submittedAtIso'>>
 
 const GRADING_COMPACT_QUERY = '(width < 1366px)'
 
 function formatScore(val: number) {
   return val.toFixed(2).replace('.', ',')
 }
+
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
 
 // 3 Nhóm nhận xét sư phạm trong Popover Gợi ý nhanh
 const FEEDBACK_GROUPS = [
@@ -119,6 +122,8 @@ function HeadPopover({ label, className, trigger, children }: { label: string; c
     </>
   )
 }
+
+const REVIEW_BATCH = 200
 
 const ZOOMS = [1, 1.5, 2, 3, 4]
 
@@ -234,6 +239,7 @@ export default function GradingPage({
   onSaveGrade,
   canEditNotes,
   onReopen,
+  onMarkReviewed,
   trackingSource,
   onRetaken,
   onTrackAssignment,
@@ -249,6 +255,9 @@ export default function GradingPage({
   headerSlot,
   initialId,
   onSelectId,
+  target,
+  onTargetOpened,
+  newCount = 0,
 }: {
   queue: GradingSubmission[]
   /** Mock: đổi ngay. Thật (C3-2): trả Promise, chỉ xong khi máy chủ xác nhận; lỗi → ném lỗi */
@@ -257,6 +266,8 @@ export default function GradingPage({
   /** Không bật thì lời phê từng câu chỉ đọc */
   canEditNotes?: boolean
   onReopen?: (id: string, attemptNo: number, feedback?: string, status?: string) => Promise<void>
+  /** Có thì mới hiện mục "Máy đã chấm"; ném lỗi khi máy chủ từ chối */
+  onMarkReviewed?: TeacherData['markReviewed']
   trackingSource?: TeacherData
   onRetaken?: (id: string, attemptNo: number) => void
   onTrackAssignment?: (id: string) => void
@@ -275,6 +286,11 @@ export default function GradingPage({
   /** Bài đang chấm trước khi F5 */
   initialId?: string
   onSelectId?: (id: string) => void
+  /** Bài bấm từ chuông: có trong hàng đợi thì mở, rồi báo onTargetOpened */
+  target?: { id: string; attemptNo: number }
+  onTargetOpened?: () => void
+  /** Số bài mới nộp chưa có trong danh sách đang mở */
+  newCount?: number
 }) {
   const compact = useCompactLayout(GRADING_COMPACT_QUERY)
   const { real, blockWrite } = useDataMode()
@@ -285,7 +301,10 @@ export default function GradingPage({
   draftsRef.current = drafts
 
   const restored = queue.find((q) => q.id === initialId)
-  const initialSubmission = restored ?? queue[0]
+  // autoGraded thiếu ở mọi bài: máy chủ chưa có dấu này hoặc lần này đọc dấu quá giờ
+  const canReview = Boolean(onMarkReviewed) && queue.some((q) => q.autoGraded !== undefined)
+  const tabFor = (q: GradingSubmission) => tabOf(q, canReview)
+  const initialSubmission = restored ?? groupSubmissions(queue.filter((q) => q.status === 'pending')).ordered[0] ?? queue[0]
   const initialDraft = draftForAttempt(drafts, initialSubmission)
 
   // null = ô Tổng điểm đi theo tổng các câu (hoặc điểm đã lưu)
@@ -295,9 +314,10 @@ export default function GradingPage({
   const [saveError, setSaveError] = useState('')
   const [staleGrade, setStaleGrade] = useState(false)
   const reloadGradeId = useRef<string | null>(null)
-  const tx = (text: string) => (real ? renderMathMarkdown(text) : text)
+  const tx = renderMathMarkdown
   const [toolsOpen, setToolsOpen] = useState(false)
-  const [tabMode, setTabMode] = useState<'pending' | 'graded'>(restored?.status ?? 'pending')
+  const [pickedTab, setTabMode] = useState<GradingTab>(restored ? tabFor(restored) : 'pending')
+  const tabMode = pickedTab === 'auto' && !canReview ? 'graded' : pickedTab
   const [examFilter, setExamFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('all')
   const [selectedId, setSelectedId] = useState(initialSubmission?.id || '')
@@ -328,7 +348,8 @@ export default function GradingPage({
   const [matrixSelectedQNo, setMatrixSelectedQNo] = useState<number>(1)
   const [matrixShowAnswer, setMatrixShowAnswer] = useState<boolean>(true)
   const [matrixThptTab, setMatrixThptTab] = useState('I')
-  const [matrixNormalFilter, setMatrixNormalFilter] = useState<'all' | 'needs-review'>('all')
+  // Bài đang tích ở mục Máy đã chấm
+  const [picked, setPicked] = useState<string[]>([])
 
   // AL-04: Thêm các trạng thái mới
   const [studentQuery, setStudentQuery] = useState('')
@@ -344,6 +365,7 @@ export default function GradingPage({
     'Lập luận chặt chẽ, trình bày sạch đẹp chuẩn mực.',
   ])
   const [newTemplateInput, setNewTemplateInput] = useState('')
+  const [marking, setMarking] = useState(false)
 
   const questionsScrollRef = useRef<HTMLDivElement>(null)
   const drawerRef = useRef<HTMLDialogElement>(null)
@@ -361,7 +383,8 @@ export default function GradingPage({
     [queue, examFilter]
   )
   const pendingCount = examQueue.filter((q) => q.status === 'pending').length
-  const gradedCount = examQueue.filter((q) => q.status === 'graded').length
+  const gradedCount = examQueue.filter((q) => tabFor(q) === 'graded').length
+  const unreviewedCount = examQueue.filter((q) => tabFor(q) === 'auto' && !q.reviewedAt).length
   const classOptions = [
     { value: 'all', text: 'Tất cả lớp' },
     ...uniqueClasses.map(({ value, label }) => {
@@ -371,18 +394,20 @@ export default function GradingPage({
   ]
   const examTitles = new Map(uniqueExams.map((ex) => [ex.value, ex.label]))
 
-  const matches = (q: GradingSubmission, classValue = classFilter) =>
-    (examFilter === 'all' || examKeyOf(q) === examFilter) &&
+  const matches = (q: GradingSubmission, classValue = classFilter, examValue = examFilter) =>
+    (examValue === 'all' || examKeyOf(q) === examValue) &&
     (classValue === 'all' || classKeyOf(q) === classValue) &&
     matchesName(q, studentQuery)
 
-  const list = useMemo(
-    () => groupSubmissions(queue.filter((q) => q.status === tabMode && matches(q))),
-    [queue, examFilter, classFilter, tabMode, studentQuery]
-  )
+  /** Bài của một mục, đúng thứ tự trên màn; ‹ ›, đổi lớp, đổi bài đều đi theo thứ tự này. */
+  const listOf = (mode: GradingTab, classValue = classFilter, examValue = examFilter) => {
+    const rows = queue.filter((q) => tabFor(q) === mode && matches(q, classValue, examValue))
+    return mode === 'auto' ? { groups: [], ordered: orderAuto(rows) } : groupSubmissions(rows)
+  }
+  const list = useMemo(() => listOf(tabMode), [queue, examFilter, classFilter, tabMode, studentQuery, canReview])
   const filteredQueue = list.ordered
-  // Nhóm cuối của ngăn danh sách, hiện ở cả hai tab (máy đã ghi 0 điểm)
-  const blankRows = queue.filter((q) => q.isBlank && matches(q))
+  // Nhóm cuối của ngăn danh sách ở Cần chấm và Đã chấm (máy đã ghi 0 điểm)
+  const blankRows = tabMode === 'auto' ? [] : queue.filter((q) => q.isBlank && matches(q))
   const blankStudents = new Set(blankRows.map((q) => q.studentId)).size
 
   const currentIdx = Math.max(0, filteredQueue.findIndex((q) => q.id === selectedId))
@@ -408,10 +433,24 @@ export default function GradingPage({
     reloadGradeId.current = null
     const refreshed = queue.find((row) => row.id === id)
     if (refreshed) {
-      setTabMode(refreshed.status)
+      setTabMode(tabFor(refreshed))
       setSelectedId(refreshed.id)
     }
   }, [queue])
+
+  useEffect(() => {
+    const row = target && queue.find((q) => q.id === target.id && (q.attemptNumber ?? 1) >= target.attemptNo)
+    if (!row) return
+    onTargetOpened?.()
+    setStudentQuery('')
+    setExamFilter('all')
+    setClassFilter('all')
+    setDetailModalOpen(false)
+    setToolsOpen(false)
+    setIsEditingGraded(false)
+    setTabMode(tabFor(row))
+    setSelectedId(row.id)
+  }, [target, queue])
 
   useEffect(() => {
     if (current) onOpen?.(current.id)
@@ -517,9 +556,11 @@ export default function GradingPage({
   const totalText = totalInput ?? (plan && Number.isFinite(plan.total) ? String(plan.total).replace('.', ',') : '')
   const scoreOf = (q: GradingQuestionItem) => pointsOf(q, questionScores)
   const unseen = (q: Question) => isUnseen(q, questionScores)
+  const hasPhotos = Boolean(current?.images?.length || current?.submissionPath)
+  const statusOf = (q: Question) => questionStatus(q, questionScores, hasPhotos)
   // Ô điểm để trống thì chỗ khác cũng ghi "—", không ghi 0
   const shownScore = (q: Question) => (scoreText(q, questionScores) === '' ? '—' : fmtPoints(scoreOf(q)))
-  const noQuestionScores = current?.status === 'graded' && questions.length > 0 && questions.every((q) => q.teacherScore == null)
+  const noQuestionScores = current?.status === 'graded' && !current.autoGraded && questions.length > 0 && questions.every((q) => q.teacherScore == null)
 
   const sectionBreakdown = current && sectionGroups.length > 0 && (current.isThpt || (!real && sectionGroups.some((g) => g.key !== 'other')))
     ? sectionGroups.map((group) => ({ key: group.key, sectionName: group.title,
@@ -530,21 +571,10 @@ export default function GradingPage({
 
   // Thống kê phân tích kết quả bài làm cho chế độ Đã chấm
   const reviewStats = useMemo(() => {
-    if (!current) return { correct: 0, partial: 0, wrong: 0, total: 0, percent: 0 }
-    let correct = 0
-    let partial = 0
-    let wrong = 0
-    // câu 0 điểm (tự luận trong đề thi) và câu chưa chấm không tính đúng/sai
-    const scored = questions.filter((q) => q.maxScore > 0 && !unseen(q))
-    scored.forEach((q) => {
-      const s = scoreOf(q)
-      if (s === q.maxScore) correct++
-      else if (s > 0) partial++
-      else wrong++
-    })
-    const total = scored.length
+    if (!current) return { correct: 0, total: 0, percent: 0 }
+    const correct = questions.filter((q) => statusOf(q).result === 'correct').length
     const percent = maxTotalScore > 0 ? Math.round((totalScore / maxTotalScore) * 100) : 0
-    return { correct, partial, wrong, total, percent }
+    return { correct, total: questions.length, percent }
   }, [current, questionScores, totalScore, maxTotalScore])
 
   const requestLeave = useCallback((proceed: () => void) => {
@@ -605,7 +635,7 @@ export default function GradingPage({
     dialog.showModal()
     const row = dialog.querySelector<HTMLElement>('.grading-student-row.is-selected')
     row?.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'center' })
+    row?.scrollIntoView({ block: 'nearest' })
   }
 
   // Trả focus ngay trong lượt bấm: hộp hỏi chưa lưu (nếu có) lấy focus sau đó
@@ -617,20 +647,65 @@ export default function GradingPage({
 
   function openFromList(q: GradingSubmission) {
     closeDrawer()
-    if (q.status === tabMode) selectStudent(q.id)
+    if (tabFor(q) === tabMode) selectStudent(q.id)
     else requestLeave(() => {
-      setTabMode(q.status)
+      setTabMode(tabFor(q))
       setIsEditingGraded(false)
       setSelectedId(q.id)
     })
   }
 
-  function switchTab(status: 'pending' | 'graded') {
+  /** Mở bài tập gần đây: em chờ chấm trước, không còn ai chờ thì em nộp mới nhất. */
+  function openRecent(exam: { key: string; latest: GradingSubmission }) {
+    closeDrawer()
+    requestLeave(() => {
+      const first = listOf('pending', classFilter, exam.key).ordered.find(isWaiting) ?? exam.latest
+      setStudentQuery('')
+      setExamFilter(exam.key)
+      setTabMode(tabFor(first))
+      setIsEditingGraded(false)
+      setSelectedId(first.id)
+    })
+  }
+
+  async function markReviewed(rows: GradingSubmission[]) {
+    if (!onMarkReviewed || !rows.length || marking) return
+    setMarking(true)
+    const items = rows.map((q) => ({ id: q.id, attemptNo: q.attemptNumber ?? 1 }))
+    let done = 0
+    try {
+      // Máy chủ nhận tối đa 200 bài mỗi lần
+      for (; done < items.length; done += REVIEW_BATCH) await onMarkReviewed(items.slice(done, done + REVIEW_BATCH))
+      setPicked([])
+    } catch (e) {
+      onToast(`${done ? `Mới đánh dấu được ${done}/${items.length} bài, ${items.length - done} bài còn lại thì chưa` : 'Chưa đánh dấu được'}: ${examActionError(e)}`)
+    } finally {
+      setMarking(false)
+    }
+  }
+
+  function openDetail(q?: GradingQuestionItem) {
+    if (q) {
+      setMatrixThptTab(sectionGroups.find((g) => g.questions.includes(q))?.key ?? 'I')
+      setMatrixSelectedQNo(q.no)
+    }
+    setToolsOpen(false)
+    setDetailModalOpen(true)
+  }
+
+  function goToQuestion(q: Question) {
+    const card = document.getElementById(`grade-q-${q.no}`)
+    if (!card) return openDetail(q)
+    card.focus({ preventScroll: true })
+    card.scrollIntoView({ block: 'start' })
+  }
+
+  function switchTab(status: GradingTab) {
     if (tabMode === status) return
     requestLeave(() => {
       setTabMode(status)
       setIsEditingGraded(false)
-      const first = groupSubmissions(queue.filter((q) => q.status === status && matches(q))).ordered[0]
+      const first = listOf(status).ordered[0]
       if (first) setSelectedId(first.id)
     })
   }
@@ -662,7 +737,8 @@ export default function GradingPage({
       feedback.trim() +
       (!real && selectedBadges.length > 0 ? ' ' + selectedBadges.map((b) => `[${b}]`).join(' ') : '')
     ).trim()
-    const next = tabMode === 'pending' ? nextToGrade(queue, current, classFilter, studentQuery) : undefined
+    const next = tabMode === 'pending' ? nextToGrade(queue, current, classFilter, studentQuery)
+      : tabMode === 'auto' ? filteredQueue[currentIdx + 1] ?? filteredQueue[currentIdx - 1] : undefined
     const notes = canNote ? changedNotes(questions, noteEdits) : {}
     const selectedAtSave = selectedId
     setSaving(true)
@@ -686,7 +762,8 @@ export default function GradingPage({
       if (selectedIdRef.current === selectedAtSave) setToolsOpen(false)
       // Giáo viên tự chọn bài khác trong lúc chờ thì không kéo đi
       if (goNext && selectedIdRef.current === selectedAtSave) {
-        if (next) goToNext(current, next)
+        if (next && tabMode === 'auto') setSelectedId(next.id)
+        else if (next) goToNext(current, next)
         else {
           setTabMode('graded')
           setStudentQuery('')
@@ -938,7 +1015,7 @@ export default function GradingPage({
   )
 
   // Chế độ đang hiển thị: Đang chấm mới (Pending/Editing) hay Đang xem bài đã chấm (Review)
-  const isReviewMode = tabMode === 'graded' && !isEditingGraded && !draftChanged
+  const isReviewMode = tabMode !== 'pending' && !isEditingGraded && !draftChanged
 
   const canTrack = Boolean(current?.examId && onTrackAssignment)
   const reopenNote = !current ? ''
@@ -966,11 +1043,13 @@ export default function GradingPage({
     <>
       <h1 className="grading-header-title">Chấm bài</h1>
       <div className="grading-count-tabs" role="group" aria-label="Trạng thái bài nộp">
-        {([['pending', 'Cần chấm', pendingCount], ['graded', 'Đã chấm', gradedCount]] as const).map(([status, label, count]) => (
-          <button key={status} type="button" aria-pressed={tabMode === status} onClick={() => switchTab(status)}>
-            {label} {count}
+        <button type="button" aria-pressed={tabMode === 'pending'} onClick={() => switchTab('pending')}>Cần chấm {pendingCount}</button>
+        {canReview && (
+          <button type="button" aria-pressed={tabMode === 'auto'} title={unreviewedCount ? `${unreviewedCount} bài chưa xem` : undefined} onClick={() => switchTab('auto')}>
+            Máy <span className="slim-hide">đã </span>chấm{unreviewedCount > 0 && <small> {unreviewedCount}</small>}
           </button>
-        ))}
+        )}
+        <button type="button" aria-pressed={tabMode === 'graded'} onClick={() => switchTab('graded')}>Đã chấm {gradedCount}</button>
       </div>
 
       <div className="grading-exam-select-wrap">
@@ -983,9 +1062,7 @@ export default function GradingPage({
             if (nextVal === examFilter) return
             requestLeave(() => {
               setExamFilter(nextVal)
-              const firstMatch = queue.find(
-                (q) => nextVal === 'all' || examKeyOf(q) === nextVal
-              )
+              const firstMatch = listOf(tabMode, classFilter, nextVal).ordered[0]
               if (firstMatch) setSelectedId(firstMatch.id)
             })
           }}
@@ -1016,21 +1093,32 @@ export default function GradingPage({
           {q.id === lastGradedId && tabMode === 'graded' && <span className="just-graded-tag">Vừa chấm ✨</span>}
           {q.isLate && <span className="pill is-warn grading-flag">Nộp trễ</span>}
           {q.isBlank && <span className="pill is-bad grading-flag">Nộp trắng</span>}
+          {tabMode === 'auto' && !!q.reviewCount && <span className="pill is-warn grading-flag">{q.reviewCount} câu cần xem lại</span>}
+          {tabMode === 'auto' && <span className={`grading-reviewed ${q.reviewedAt ? 'is-seen' : ''}`}>{q.reviewedAt ? `✓ Đã xem ${dayMonth(q.reviewedAt)}` : 'Chưa xem'}</span>}
           {q.status === 'graded' && q.score !== null && <span className="grading-score-pill is-graded">{formatScore(q.score)}</span>}
         </span>
-        <span className="grading-student-meta">{real ? q.className : `Lớp ${q.className}`}</span>
+        <span className="grading-student-meta">{real ? q.className : `Lớp ${q.className}`}{tabMode === 'auto' && ` · ${examTitles.get(examKeyOf(q))}`}</span>
         <span className="grading-student-meta grading-student-time">{q.submittedAt}</span>
       </button>
     )
   }
   const noRowsText = studentQuery.trim() ? 'Không tìm thấy học sinh phù hợp.'
+    : tabMode === 'auto' ? 'Chưa có bài nào máy tự chấm xong trong bộ lọc này.'
     : tabMode === 'pending' ? 'Tuyệt vời! Không còn bài nào chờ chấm.'
     : 'Chưa có bài nào được chấm xong trong bộ lọc này.'
+
+  const recent = recentExams(queue, classFilter)
+  const unreviewed = tabMode === 'auto' ? filteredQueue.filter((q) => !q.reviewedAt) : []
+  const pickedRows = unreviewed.filter((q) => picked.includes(q.id))
 
   return (
     <div className="page-block grading-viewport">
       {headerSlot ? createPortal(headerBar, headerSlot) : headerBar}
       {refreshError && <div className="grading-notice" role="alert">{refreshError}</div>}
+      {newCount > 0 && <div className="grading-notice is-new" role="status">
+        <span>Có {newCount} bài mới nộp{dirty && '. Điểm đang gõ vẫn được giữ khi tải lại'}</span>
+        <button type="button" className="btn-secondary btn-xs" disabled={refreshing} onClick={onReload}>{refreshing ? 'Đang tải…' : 'Tải lại danh sách'}</button>
+      </div>}
       {draftChanged && <div className="grading-notice" role="alert">Lượt làm đã đổi hoặc không còn trong hàng đợi. Nháp vẫn được giữ. <button type="button" onClick={() => { clearCurrentDraft(current!.id); setDirty(false); resetInputs() }}>Bỏ nháp để xem lượt mới</button></div>}
 
       {/* Bài làm (rộng) + Công cụ chấm (chỉ khi chấm hoặc sửa bài) */}
@@ -1098,6 +1186,11 @@ export default function GradingPage({
                     <span>Sửa điểm bài này</span>
                   </button>
                 )}
+                {tabMode === 'auto' && isReviewMode && (current.reviewedAt
+                  ? <span className="grading-reviewed is-seen">✓ Đã xem {dayMonth(current.reviewedAt)}</span>
+                  : <button type="button" className="btn-primary btn-xs" disabled={marking} title={real ? 'Đánh dấu đã xem bài máy chấm' : 'Bản xem mẫu: chưa lưu thật'} onClick={() => void markReviewed([current])}>
+                      <Icon name="check" size={13} /><span>Đánh dấu đã xem</span>
+                    </button>)}
                 {!!current.images?.length && (
                   <button type="button" className="btn-secondary btn-xs" aria-label={`Ảnh bài làm (${current.images.length})`} title="Bấm để phóng to" onClick={() => setPhotos({ name: current.studentName, urls: current.images! })}>
                     Ảnh ({current.images.length})
@@ -1124,6 +1217,8 @@ export default function GradingPage({
               </div>
             </div>
 
+            <ResultGroups questions={questions} edits={questionScores} hasPhotos={hasPhotos} onPick={goToQuestion} />
+
             {/* A. GIAO DIỆN XEM PHIẾU KẾT QUẢ KHI ĐÃ CHẤM (REVIEW MODE: BỐ CỤC CHIA ĐÔI SPLIT VIEW) */}
             {isReviewMode ? (
               <div
@@ -1149,7 +1244,7 @@ export default function GradingPage({
                     <span className="review-progress-caption">Đạt {reviewStats.percent}% tổng điểm bài thi</span>
                   </div>
 
-                  {/* 2. Danh sách 3 chỉ số thống kê phẳng nổi bật */}
+                  {/* 2. Danh sách chỉ số thống kê phẳng nổi bật */}
                   <div className="review-metric-cards-list">
                     <div className="review-metric-card is-correct">
                       <div className="review-metric-card-head">
@@ -1158,17 +1253,6 @@ export default function GradingPage({
                       </div>
                       <strong className="review-metric-card-val">
                         {reviewStats.correct}/{reviewStats.total} câu
-                        <small>Điểm đạt {reviewStats.percent}% thang điểm</small>
-                      </strong>
-                    </div>
-
-                    <div className="review-metric-card is-warning">
-                      <div className="review-metric-card-head">
-                        <Icon name="alertCircle" size={15} />
-                        <span>Cần lưu ý</span>
-                      </div>
-                      <strong className="review-metric-card-val">
-                        {reviewStats.partial + reviewStats.wrong} câu
                       </strong>
                     </div>
 
@@ -1247,7 +1331,7 @@ export default function GradingPage({
                       </button>
                     </div>
                     <blockquote className="quote-text">
-                      "{feedback || (real ? 'Chưa có nhận xét.' : 'Bài làm đạt yêu cầu, nắm vững kiến thức cơ bản.')}"
+                      "{feedback || (real || current.autoGraded ? 'Chưa có nhận xét.' : 'Bài làm đạt yêu cầu, nắm vững kiến thức cơ bản.')}"
                     </blockquote>
                   </div>
 
@@ -1264,7 +1348,7 @@ export default function GradingPage({
                       <button
                         type="button"
                         className="btn-link small review-view-detail-btn"
-                        onClick={() => { setToolsOpen(false); setDetailModalOpen(true) }}
+                        onClick={() => openDetail()}
                         title="Mở bảng điểm chi tiết ma trận câu hỏi & đối chiếu đáp án"
                       >
                         <Icon name="eye" size={13} />
@@ -1310,7 +1394,7 @@ export default function GradingPage({
                         <div
                           className="review-thpt-hint-box"
                           style={{ cursor: 'pointer' }}
-                          onClick={() => { setToolsOpen(false); setDetailModalOpen(true) }}
+                          onClick={() => openDetail()}
                           title="Bấm để mở bảng điểm chi tiết"
                         >
                           <span className="small muted">
@@ -1323,8 +1407,7 @@ export default function GradingPage({
                       <div className="review-q-accordion-list">
                         {current.questions.slice(0, 3).map((q) => {
                           const scoreVal = scoreOf(q)
-                          const isFull = scoreVal === q.maxScore
-                          const isZero = scoreVal === 0
+                          const status = statusOf(q)
                           const isExpanded = !!expandedQuestions[q.no]
 
                           return (
@@ -1335,13 +1418,7 @@ export default function GradingPage({
                                 onClick={() => toggleQuestionExpand(q.no)}
                               >
                                 <div className="row-gap" style={{ gap: '8px' }}>
-                                  <span
-                                    className={`q-status-badge ${
-                                      isFull ? 'is-correct' : isZero ? 'is-wrong' : 'is-partial'
-                                    }`}
-                                  >
-                                    {unseen(q) ? 'Chưa chấm' : isFull ? '✓ Đúng' : isZero ? '✕ Sai' : '⚡ 1 phần'}
-                                  </span>
+                                  <span className={`pill ${status.tone}`}>{status.text}</span>
                                   <strong className="review-q-title">
                                     {questionLabel(q)} <span className="muted small font-normal">· {q.type}</span>
                                   </strong>
@@ -1376,6 +1453,7 @@ export default function GradingPage({
                                       </div>
                                     </div>
                                   )}
+                                  <Solution text={q.methodMd} />
                                 </div>
                               )}
                             </div>
@@ -1388,7 +1466,7 @@ export default function GradingPage({
                               type="button"
                               className="btn-secondary btn-sm"
                               style={{ width: '100%', marginTop: '4px' }}
-                              onClick={() => { setToolsOpen(false); setDetailModalOpen(true) }}
+                              onClick={() => openDetail()}
                             >
                               <Icon name="eye" size={13} />
                               <span>Xem toàn bộ {current.questions.length} câu trong bảng điểm chi tiết ↗</span>
@@ -1428,9 +1506,9 @@ export default function GradingPage({
                   </p>
                 )}
                 {current.questions.map((item) => {
-                  const status = questionStatus(item, current.status === 'graded')
+                  const status = statusOf(item)
                   return (
-                    <div key={item.no} id={`grade-q-${item.no}`} className="q-box grading-q-card">
+                    <div key={item.no} id={`grade-q-${item.no}`} tabIndex={-1} className="q-box grading-q-card">
                       <div className="grading-q-card-head">
                         <div className="row-gap" style={{ gap: '8px', flexWrap: 'wrap' }}>
                           <strong>
@@ -1457,7 +1535,7 @@ export default function GradingPage({
                                   isCorrectKey ? 'is-correct-key' : isChosen ? 'is-chosen' : ''
                                 }`}
                               >
-                                {opt} {isCorrectKey ? ' ✓ (Đáp án)' : isChosen ? ' (Học sinh chọn)' : ''}
+                                {tx(opt)} {isCorrectKey ? ' ✓ (Đáp án)' : isChosen ? ' (Học sinh chọn)' : ''}
                               </div>
                             )
                           })}
@@ -1486,6 +1564,8 @@ export default function GradingPage({
                           </div>
                         </div>
                       )}
+
+                      <Solution key={current.id} text={item.methodMd} fold />
 
                       {/* Ô nhập điểm câu & Lời phê */}
                       <div className="q-score-footer">
@@ -1644,7 +1724,7 @@ export default function GradingPage({
                       <button
                         type="button"
                         className="btn-link small grading-modal-trigger"
-                        onClick={() => { setToolsOpen(false); setDetailModalOpen(true) }}
+                        onClick={() => openDetail()}
                       >
                         Bảng điểm chi tiết ↗
                       </button>
@@ -1682,7 +1762,7 @@ export default function GradingPage({
                             type="button"
                             className="btn-secondary btn-sm"
                             style={{ width: '100%', marginTop: '4px' }}
-                            onClick={() => { setToolsOpen(false); setDetailModalOpen(true) }}
+                            onClick={() => openDetail()}
                           >
                             Xem thêm {current.questions.length - 4} câu khác ↗
                           </button>
@@ -1820,7 +1900,7 @@ export default function GradingPage({
                   if (dirty) closeDrawer()
                   requestLeave(() => {
                     setClassFilter(v)
-                    const first = groupSubmissions(queue.filter((q) => q.status === tabMode && matches(q, v))).ordered[0]
+                    const first = listOf(tabMode, v).ordered[0]
                     if (first) setSelectedId(first.id)
                   })
                 }}
@@ -1830,6 +1910,39 @@ export default function GradingPage({
             </div>
           </div>
           <div className="grading-drawer-list">
+            {recent.length > 0 && (
+              <section className="grading-recent" aria-label="Bài tập nộp gần nhất">
+                <h3 className="grading-group-head"><span>{recent.length} bài gần nhất{classFilter !== 'all' && ` · ${classOptions.find((c) => c.value === classFilter)?.text.split(' ·')[0].replace(' ✓', '')}`}</span></h3>
+                {recent.map((exam) => (
+                  <button key={exam.key} type="button" onClick={() => openRecent(exam)}>
+                    <span>{examTitles.get(exam.key)}</span>
+                    <small>{exam.students} em · {exam.latest.submittedAt}</small>
+                  </button>
+                ))}
+              </section>
+            )}
+            {tabMode === 'auto' && filteredQueue.length > 0 && (
+              <section aria-label="Bài máy đã chấm">
+                <div className="grading-auto-bar">
+                  <label>
+                    <input type="checkbox" disabled={!unreviewed.length} checked={!!unreviewed.length && pickedRows.length === unreviewed.length}
+                      onChange={(e) => setPicked(e.target.checked ? unreviewed.map((q) => q.id) : [])} />
+                    <span>Chọn hết bài chưa xem</span>
+                  </label>
+                  <button type="button" className="btn-primary btn-xs" disabled={!pickedRows.length || marking} onClick={() => void markReviewed(pickedRows)}>
+                    Đánh dấu đã xem{pickedRows.length > 0 && ` (${pickedRows.length})`}
+                  </button>
+                  {!real && <small className="muted">Bản xem mẫu: dấu "Đã xem" chưa lưu thật.</small>}
+                </div>
+                {filteredQueue.map((q) => (
+                  <div key={q.id} className="grading-auto-row">
+                    <input type="checkbox" aria-label={`Chọn bài của ${q.studentName}, ${q.examTitle}`} disabled={!!q.reviewedAt}
+                      checked={pickedRows.includes(q)} onChange={(e) => setPicked(e.target.checked ? [...picked, q.id] : picked.filter((id) => id !== q.id))} />
+                    {listRow(q)}
+                  </div>
+                ))}
+              </section>
+            )}
             {list.groups.map((group) => (
               <section key={group.key} aria-label={examTitles.get(group.key)}>
                 <h3 className="grading-group-head">
@@ -1845,7 +1958,7 @@ export default function GradingPage({
                 {blankRows.map(listRow)}
               </section>
             )}
-            {!list.groups.length && !blankRows.length && <p className="muted grading-drawer-none">{noRowsText}</p>}
+            {!filteredQueue.length && !blankRows.length && <p className="muted grading-drawer-none">{noRowsText}</p>}
           </div>
         </div>
       </dialog>
@@ -1892,6 +2005,7 @@ export default function GradingPage({
             <div className="modal-body grading-matrix-body matrix-split-body">
               {/* CỘT TRÁI (35%): THAO TÁC CHỌN CÂU & NHẬP ĐIỂM */}
               <div className="matrix-col-left">
+                <ResultGroups questions={questions} edits={questionScores} hasPhotos={hasPhotos} selectedNo={selectedMatrixQ?.no} onPick={openDetail} />
                 {sectionBreakdown ? (
                   // A. ĐỀ CHUẨN THPT: 3 TAB CHUYỂN NHANH TRÊN ĐỈNH
                   <div className="matrix-thpt-container">
@@ -1907,45 +2021,19 @@ export default function GradingPage({
                         aria-label={questionLabel(q)} className={`matrix-q-item-input ${selectedMatrixQ?.no === q.no ? 'is-selected' : ''} ${unseen(q) ? 'is-pending' : scoreOf(q) === q.maxScore ? 'is-full' : scoreOf(q) === 0 ? 'is-zero' : 'is-partial'}`}
                         onClick={() => setMatrixSelectedQNo(q.no)}>
                         <div className="matrix-q-input-head"><strong>{questionLabel(q)}</strong>
-                          <span className={`tab-chip pill ${questionStatus(q, current.status === 'graded').tone}`}>{questionStatus(q, current.status === 'graded').text}</span>
+                          <span className={`tab-chip pill ${statusOf(q).tone}`}>{statusOf(q).text}</span>
                         </div>
-                        {tabMode === 'graded' && !isEditingGraded ? <div className="matrix-q-score-static-pill"><strong className="static-score-val">{fmtPoints(scoreOf(q))}</strong><span className="static-score-slash">/ {fmtPoints(q.maxScore)} đ</span></div>
+                        {isReviewMode ? <div className="matrix-q-score-static-pill"><strong className="static-score-val">{fmtPoints(scoreOf(q))}</strong><span className="static-score-slash">/ {fmtPoints(q.maxScore)} đ</span></div>
                           : <div className="matrix-q-input-row" onClick={(e) => e.stopPropagation()}>{scoreInput(q)}<span>/ {fmtPoints(q.maxScore)} đ</span></div>}
                       </div>)}
                     </div></div>
                   </div>
                 ) : (
-                  // B. BÀI TẬP BÌNH THƯỜNG: LƯỚI THẺ CÂU GỌN GÀNG KÈM BỘ LỌC
+                  // B. BÀI TẬP BÌNH THƯỜNG: LƯỚI THẺ CÂU GỌN GÀNG
                   <div className="matrix-normal-container">
-                    <div className="matrix-normal-filter-bar">
-                      <button
-                        type="button"
-                        className={`btn-xs ${matrixNormalFilter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => setMatrixNormalFilter('all')}
-                      >
-                        Tất cả ({current.questions.length})
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn-xs ${matrixNormalFilter === 'needs-review' ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => setMatrixNormalFilter('needs-review')}
-                      >
-                        Chưa trọn điểm hoặc chưa chấm (
-                        {current.questions.filter((q) => scoreOf(q) < q.maxScore || unseen(q)).length}
-                        )
-                      </button>
-                    </div>
-
                     <div className="matrix-q-cards-scroll">
                       <div className="matrix-q-grid-inputs">
-                        {current.questions
-                          .filter((q) => {
-                            if (matrixNormalFilter === 'needs-review') {
-                              return scoreOf(q) < q.maxScore || unseen(q)
-                            }
-                            return true
-                          })
-                          .map((q) => {
+                        {current.questions.map((q) => {
                             const scoreNum = scoreOf(q)
                             const isFull = scoreNum === q.maxScore
                             const isZero = scoreNum === 0
@@ -1965,7 +2053,7 @@ export default function GradingPage({
                                     {q.type}
                                   </span>
                                 </div>
-                                {tabMode === 'graded' && !isEditingGraded ? (
+                                {isReviewMode ? (
                                   <div className="matrix-q-score-static-pill">
                                     <strong className="static-score-val">
                                       {fmtPoints(scoreOf(q))}
@@ -2000,6 +2088,7 @@ export default function GradingPage({
                         {questionLabel(selectedMatrixQ)}
                       </strong>
                       <span className="muted small">· {selectedMatrixQ.type}</span>
+                      <span className={`pill ${statusOf(selectedMatrixQ).tone}`}>{statusOf(selectedMatrixQ).text}</span>
                       <span className="matrix-score-pill">
                         {shownScore(selectedMatrixQ)} /{' '}
                         {fmtPoints(selectedMatrixQ.maxScore)} đ
@@ -2047,17 +2136,18 @@ export default function GradingPage({
 
                         {matrixShowAnswer && (
                           <div className="q-answer-box is-correct">
-                            <small className="q-box-caption">Đáp án chuẩn &amp; Lời giải</small>
+                            <small className="q-box-caption">Đáp án đúng</small>
                             <div className="q-box-content">{tx(selectedMatrixQ.correctAnswer)}</div>
                           </div>
                         )}
                       </div>
                     )}
+                    {matrixShowAnswer && <Solution text={selectedMatrixQ.methodMd} />}
                   </div>
 
                   {/* Thanh nhập điểm nhanh & ghi chú ngay dưới chân preview */}
                   <div className="matrix-preview-footer-bar">
-                    {tabMode === 'graded' && !isEditingGraded ? (
+                    {isReviewMode ? (
                       <div className="matrix-footer-score-static">
                         <span>Điểm câu này:</span>
                         <div className="matrix-q-score-static-pill">
@@ -2085,7 +2175,7 @@ export default function GradingPage({
 
             <div className="modal-foot" style={{ justifyContent: 'space-between' }}>
               <span className="small muted">
-                {tabMode === 'graded' && !isEditingGraded
+                {isReviewMode
                   ? '🔒 Bảng điểm bài thi đã chấm hoàn tất · Điểm số hiển thị dạng nhãn tĩnh (chỉ xem).'
                   : '💡 Điểm và lời phê chỉ được lưu khi bấm nút Lưu.'}
               </span>

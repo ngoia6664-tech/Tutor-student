@@ -1,4 +1,6 @@
 export * from './types'
+import { GRADING_SAMPLES } from './gradingSamples'
+import type { QuestionResult } from '../../lib/questionResult.js'
 import type {
   Profile,
   StudentGroup,
@@ -117,6 +119,9 @@ export interface GradingQuestionItem {
   imageUrl?: string
   options?: string[]
   items?: GradingAnswerItem[] | null
+  // Bài mẫu không ghi cũng được; teacherData luôn trả đủ (GradingQuestion)
+  methodMd?: string
+  result?: QuestionResult
 }
 
 export interface GradingSubmission {
@@ -154,6 +159,13 @@ export interface GradingSubmission {
   loadError?: string
   heldFeedback?: string
   answersOpen?: boolean | null
+  // Bài mẫu không ghi cũng được; dữ liệu thật thiếu ba trường này khi máy chủ chưa dán SQL GOP-Y-2
+  /** Máy tự chấm, giáo viên chưa lưu điểm */
+  autoGraded?: boolean
+  /** Giáo viên đã xem lúc nào; null = chưa xem */
+  reviewedAt?: string | null
+  /** Số câu cần giáo viên xem */
+  reviewCount?: number
 }
 
 export const MATRIX_EXAMS = [
@@ -1153,6 +1165,7 @@ export const INITIAL_GRADING_QUEUE: GradingSubmission[] = [
       },
     ],
   },
+  ...GRADING_SAMPLES,
 ]
 
 export interface BankQuestion {

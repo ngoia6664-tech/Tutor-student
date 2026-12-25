@@ -48,14 +48,18 @@ export default function KhoNodeMenu({ node, source, staff, courses, chapters, op
     const { courseId, section } = selection
     const inside = chapters.filter((c) => c.course_id === courseId && c.section === section)
     const mine = inside.filter((c) => isMine(c, staff))
-    if (!mine.length || section === NO_SECTION) return null
+    if (section === NO_SECTION) return null
+    // Chương toàn chủ đề lấy từ khóa khác: không sửa được nhưng vẫn báo được
+    if (!isLooseCourse(courseId) && isMine(courses.find((c) => c.id === courseId), staff)) {
+      items.push({ label: 'Báo cả chương', icon: 'bell', onSelect: () => onNotify(selection, section) })
+    }
     // Chủ đề chỉ được lấy vào khóa này: không đổi, không xóa theo chương
     const withHome = (job: (rows: Chapter[]) => Promise<KhoDone | null>) => void run(async () => {
       const rows = await homeRows(source, chapters, mine)
       if (!rows.length) throw new Error('Các chủ đề ở đây được lấy từ khóa khác. Hãy sửa ở khóa gốc, hoặc gỡ bằng “Sắp xếp chủ đề”.')
       return job(rows)
     })
-    items.push(
+    if (mine.length) items.push(
       { label: 'Đổi tên', icon: 'edit', onSelect: () => withHome(async (rows) => {
         open({ type: 'section', ids: rows.map((r) => r.id), courseId, section, others: inside.length - rows.length })
         return null
@@ -78,7 +82,7 @@ export default function KhoNodeMenu({ node, source, staff, courses, chapters, op
     const title = rows[0]?.title ?? node.label
     // Chủ đề lấy vào khóa của mình: không sửa được nhưng vẫn báo được
     if (isMine(courses.find((c) => c.id === selection.courseId), staff)) {
-      items.push({ label: 'Báo học sinh', icon: 'bell', onSelect: () => onNotify(selection, title) })
+      items.push({ label: 'Báo cả chủ đề', icon: 'bell', onSelect: () => onNotify(selection, title) })
     }
     const withHome = (job: (row: Chapter) => void) => void run(async () => {
       const [row] = await homeRows(source, chapters, rows)

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { isAnswered } from './ExerciseBody.jsx'
 import { useStickyTop } from './AnswerProgress.jsx'
 import { AUTO_KINDS } from '../lib/assignments.js'
+import { countResults } from '../lib/questionResult.js'
 import Icon from './Icon.jsx'
 import ContextPanel from './ContextPanel.jsx'
 
@@ -19,21 +20,24 @@ function readOpen() {
  * Thanh kết quả khi xem bài đã nộp / chấm bài: dính dưới header như thanh "chưa làm" lúc làm bài.
  * Hiện số câu đúng / sai / bỏ trống; mở ra thì liệt kê câu sai, câu bỏ trống, câu có lời phê — bấm để nhảy tới câu.
  * - answers: { exercise_id: { answer, is_correct } }
+ * - results: { exercise_id: kết quả questionResult } (học sinh): đếm và gom câu theo đây thay cho is_correct; scored = có điểm thầy cô cho từng câu
  * - labels: { exercise_id: "3" | "I.3" } · notes: { exercise_id: lời phê }
  * - idPrefix: id của khối câu là `${idPrefix}${exercise_id}`
  * - panel: màn ≥ 1360px đưa khối này sang cột phải (như QuestionGrid của học sinh), thanh dính bị shell.css ẩn đi
  */
-export default function ResultProgress({ exercises, answers, labels, notes = {}, idPrefix = 'q-', panel = false }) {
+export default function ResultProgress({ exercises, answers, results = null, scored = false, reviewLabel = '', labels, notes = {}, idPrefix = 'q-', panel = false }) {
   const [open, setOpen] = useState(readOpen)
   const selfRef = useRef(null)
   const top = useStickyTop(selfRef)
 
-  const wrong = exercises.filter((ex) => answers[ex.id]?.is_correct === false)
-  const missing = exercises.filter((ex) => !isAnswered(ex, answers[ex.id]?.answer))
+  const withResult = (result) => exercises.filter((ex) => results?.[ex.id] === result)
+  const wrong = results ? withResult('wrong') : exercises.filter((ex) => answers[ex.id]?.is_correct === false)
+  const partial = withResult('partial')
+  const missing = results ? withResult('blank') : exercises.filter((ex) => !isAnswered(ex, answers[ex.id]?.answer))
   const noted = exercises.filter((ex) => notes[ex.id])
-  const right = exercises.filter((ex) => answers[ex.id]?.is_correct === true).length
+  const right = results ? countResults(Object.values(results)).correct : exercises.filter((ex) => answers[ex.id]?.is_correct === true).length
   const machineTotal = exercises.filter((ex) => AUTO_KINDS.includes(ex.kind)).length
-  const total = panel ? exercises.length : machineTotal
+  const total = panel || scored ? exercises.length : machineTotal
   const pct = total ? (right / total) * 100 : 0
 
   function toggle() {
@@ -54,7 +58,9 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
 
   const groups = [
     { key: 'wrong', title: 'Câu sai:', items: wrong, cls: 'ap-chip is-wrong' },
+    { key: 'partial', title: 'Đúng một phần:', items: partial, cls: 'ap-chip' },
     { key: 'missing', title: 'Bỏ trống:', items: missing, cls: 'ap-chip' },
+    { key: 'review', title: `${reviewLabel}:`, items: withResult('review'), cls: 'ap-chip' },
     { key: 'noted', title: 'Có lời phê:', items: noted, cls: 'ap-chip is-noted' },
   ].filter((g) => g.items.length)
 
@@ -62,13 +68,18 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
     <>
       {total > 0 ? (
         <>
-          {!panel && <span className="ap-stat muted">Máy chấm</span>}
+          {!panel && !scored && <span className="ap-stat muted">Máy chấm</span>}
           <span className="ap-stat ap-done">
             <Icon name="check" size={15} /> Đúng <strong>{right}</strong>
           </span>
           <span className={wrong.length ? 'ap-stat ap-wrong' : 'ap-stat'}>
             Sai <strong>{wrong.length}</strong>
           </span>
+          {partial.length > 0 && (
+            <span className="ap-stat ap-missing">
+              Đúng một phần <strong>{partial.length}</strong>
+            </span>
+          )}
           <span className="ap-stat muted">/ {total} câu</span>
         </>
       ) : (
@@ -99,7 +110,7 @@ export default function ResultProgress({ exercises, answers, labels, notes = {},
     ))
   ) : (
     <p className="ap-list small" style={{ margin: 0 }}>
-      {panel ? '🎉 Không có câu sai nào.' : total ? 'Không có câu nào bị máy chấm sai.' : 'Giáo viên chấm phần tự luận.'}
+      {panel || scored ? '🎉 Không có câu sai nào.' : total ? 'Không có câu nào bị máy chấm sai.' : 'Giáo viên chấm phần tự luận.'}
     </p>
   )
 

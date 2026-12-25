@@ -19,7 +19,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
 
       {ex.kind === 'mcq' && (
         <div className="choices" role="radiogroup">
-          {(ex.options || []).map((o) => {
+          {(ex.options || []).map((o, i) => {
             const picked = value?.choice === o.label
             const isRight = correct != null && correct === o.label
             let state = ''
@@ -27,7 +27,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
             // Chưa có đáp án để so (hoặc giáo viên đang ẩn đáp án): giữ lựa chọn trung tính, không tô sai
             else if (mode === 'review' && picked && correct != null && !isRight) state = 'is-wrong'
             return (
-              <label key={o.label} className={`choice ${picked ? 'is-picked' : ''} ${state}`}>
+              <label key={o.label ?? i} className={`choice ${picked ? 'is-picked' : ''} ${state}`}>
                 <input
                   type="radio"
                   name={name}

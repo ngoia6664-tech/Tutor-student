@@ -22,7 +22,8 @@ export type KhoDialog =
   | { type: 'folder'; chapterId: string; folder?: LibraryFolder; onSaved?: TreeSelection }
   | { type: 'outline'; place: Place }
   | { type: 'move-items'; count: number; chapterId: string | null; folders: LibraryFolder[]; onMove: (to: MoveTarget) => Promise<void> }
-  | { type: 'notify'; title: string; items: LibraryMaterial[] }
+  /** all: tích sẵn mọi bài (báo cả chủ đề, cả chương) */
+  | { type: 'notify'; title: string; items: LibraryMaterial[]; all?: boolean }
   | { type: 'result'; title: string; failed: ItemsResult['failed'] }
 
 export type KhoDone = {
@@ -386,13 +387,13 @@ function MoveItemsDialog({ count, chapterId, folders, onMove, ...shared }: Share
 
 const toggled = (list: string[], ids: string[], on: boolean) => on ? [...new Set([...list, ...ids])] : list.filter((id) => !ids.includes(id))
 
-/** Báo bài trong khóa: chỉ hiện bài còn em chưa được báo. Báo rồi không rút được nên không chọn sẵn bài khi có nhiều bài. */
-function NotifyDialog({ title, items, ...shared }: Shared & Extract<KhoDialog, { type: 'notify' }>) {
+/** Báo bài trong khóa: chỉ hiện bài còn em chưa được báo. Báo rồi không rút được nên có nhiều bài thì chỉ tích sẵn khi giáo viên bấm báo cả chủ đề, cả chương. */
+function NotifyDialog({ title, items, all, ...shared }: Shared & Extract<KhoDialog, { type: 'notify' }>) {
   const { source } = shared
   const { data, loading, error, reload } = useAsync(() => Promise.all([source.courseNotifyOptions(items.map(itemRef)), source.roster()]), []) as {
     data: [NotifyRow[], Awaited<ReturnType<TeacherData['roster']>>] | null; loading: boolean; error: string | null; reload: () => void
   }
-  const [picked, setPicked] = useState(items.length === 1 ? [items[0].id] : [])
+  const [picked, setPicked] = useState(all || items.length === 1 ? items.map((m) => m.id) : [])
   const [skipped, setSkipped] = useState<string[]>([])
   const rows = data?.[0].filter((r) => r.studentIds.length) ?? []
   const rowIds = rows.map((r) => r.item.id)
@@ -409,6 +410,7 @@ function NotifyDialog({ title, items, ...shared }: Shared & Extract<KhoDialog, {
     }}>
     {error ? <p role="alert">{error}{' '}<button type="button" className="btn-link" onClick={reload}>Thử lại</button></p>
       : loading ? <p className="muted" role="status">Đang tải…</p>
+      : !items.length ? <p role="status">Chưa có bài nào để báo. Bài đang ẩn với học sinh cũng không báo được.</p>
       : !rows.length ? <p role="status">Không còn em nào để báo. Các em có khóa đã được báo hoặc đã làm bài, hoặc khóa chưa giao cho em nào.</p>
       : <>
         <p className="small">Các em thấy bài ở Bài cần làm và được chuông báo. Đã báo thì không rút lại được.</p>

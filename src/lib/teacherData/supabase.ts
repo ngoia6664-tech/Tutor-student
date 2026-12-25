@@ -8,7 +8,7 @@ import { deleteAssignment, fetchAssignmentFull, toExercisePayload } from '../ass
 import { deleteLesson } from '../lessons.js'
 import { setLibraryItemHidden } from '../bulk.js'
 import { loadSubmissionImages } from '../submissions.js'
-import { examAnswersOpen, examEffectivePublishAt, examExtend, examRoster, examSaveGrade, isMissingExamRpc, missingExamFallback, readHeldFeedback, setExamSchedule } from '../examApi.js'
+import { examAnswersOpen, examEffectivePublishAt, examExtend, examRoster, examSaveGrade, isMissingExamRpc, missingExamFallback, readHeldFeedback, setExamSchedule, toExamError } from '../examApi.js'
 import { addRecipients, fetchRecipients, setRecipients } from '../recipients.js'
 import { createGroup, deleteGroup, fetchGroupRows, fetchStudents, moveStudent, newGroupCode, removeStudentFromClass, renameGroup, updateGroupNote } from '../students.js'
 import { errMsg, requireRows } from '../errors.js'
@@ -23,11 +23,12 @@ import { noteChanges, reviewExtras } from './reviewExtras'
 import { checkAssignmentTiming, checkAssignSelection, checkExamPublish, checkExamSchedule, EXAM_SCORES_LOCK, myAssignmentRows, questionMaxScores, recipientStates, sameExamSchedule, type AssignmentClaim, type RecipientStateRow } from './assigning'
 import { blankDraft, checkAssignmentDraft, STALE_ASSIGNMENT, type AssignmentEditorData } from './assignmentDraft'
 import { previewUnassign, runUnassign, type UnassignRow, type UnassignSelection } from './unassigning'
-import { checkScore, parseSubmissionId, suggestedScore, blankSubmissions, maybeBlank, toGradingQuestions, toGradingQueue, type QueueRow } from './grading'
+import { checkScore, parseSubmissionId, suggestedScore, blankSubmissions, maybeBlank, submissionId, toGradingQuestions, toGradingQueue, type QueueRow, type ReviewState } from './grading'
 import { gradeAccessNote, type GradeAccess } from './gradeAccess'
 import { NO_OPEN_REPORTS, sameReportedExercise, STALE_QUESTION, validateQuestionEdit } from './reportEditing'
 import {
   UNGROUPED,
+  classKey,
   overviewAssignmentStats,
   rosterAssignmentRows,
   todayLabel,
@@ -81,6 +82,15 @@ async function readMaxScores(id: string) {
     .overrideTypes<{ id: string; kind: string; max_score?: number | null }[], { merge: false }>()
   const result = await read('id, kind, max_score')
   return unwrap(result.error?.code === '42703' ? await read('id, kind') : result) // 42703: máy chủ chưa có cột max_score
+}
+
+const NO_REVIEWS = 'Máy chủ chưa có chỗ lưu dấu đã xem nên chưa lưu gì.'
+
+/** Gọi hàm ghi của SQL GOP-Y-2; lỗi thành câu tiếng Việt, giữ mã */
+async function writeSeen(name: string, args: Record<string, unknown>) {
+  const { error } = await sb().rpc(name, args)
+  if (isMissingExamRpc(error)) throw new Error(NO_REVIEWS)
+  if (error) throw toExamError(error)
 }
 
 const NO_SCORE_COLUMN = 'Máy chủ chưa có chỗ lưu điểm từng câu. Bài đang chia đều 10 điểm.'
@@ -879,7 +889,13 @@ export function realTeacherData(): RealTeacherData {
       return result
     },
     async gradingQueue() {
-      const r = await rosterRows()
+      const [r, reviews] = await Promise.all([
+        rosterRows(),
+        // Kiểm quyền trước như rosterRows: mất phiên thì báo đăng nhập lại, không báo lỗi quyền của hàm
+        sharedStaff().then(() => sb().rpc('teacher_review_states')).then(unwrap)
+          // Quá giờ (57014) thì vẫn mở hàng đợi, chỉ thiếu dấu; lỗi khác vẫn báo
+          .then(undefined, (e) => (e?.code === '57014' ? [] : missingExamFallback([])(e))) as Promise<ReviewState[]>,
+      ])
       const { students } = toRoster(r.rows, r.groups, r.recs, r.streaks)
       const rows = r.recs.filter((row) => row.grade_access?.canGrade)
       const zeros = rows.filter(maybeBlank)
@@ -888,7 +904,7 @@ export function realTeacherData(): RealTeacherData {
         .map((some) => readPages((from, to) => sb().from('submission_answers').select('assignment_id, student_id, answer')
           .in('assignment_id', ids).in('student_id', some).order('assignment_id').order('student_id').order('exercise_id').range(from, to)))))
       return toGradingQueue(rows, Object.fromEntries(students.map((s) => [s.id, s.className])),
-        Object.fromEntries(students.map((s) => [s.id, s.groupId])), blankSubmissions(zeros, answers.flat()))
+        Object.fromEntries(students.map((s) => [s.id, s.groupId])), blankSubmissions(zeros, answers.flat()), reviews)
     },
     async gradingDetail(id) {
       const { assignmentId, studentId } = parseSubmissionId(id)
@@ -910,7 +926,7 @@ export function realTeacherData(): RealTeacherData {
       ])
       const saved = Object.fromEntries((scoreRows ?? []).map((row: { exercise_id: string; score: number }) => [row.exercise_id, row.score]))
       const graded = rec.status === 'checked' && rec.score !== null
-      const questions = toGradingQuestions(full.exercises, answers, isExam, full.notesByStudent[studentId] || {}, saved, graded)
+      const questions = toGradingQuestions(full.exercises, answers, isExam, full.notesByStudent[studentId] || {}, saved, graded, images.length > 0)
       const answersOpen = heldRows.length
         ? await examAnswersOpen(assignmentId, sb()).catch(missingExamFallback(null))
         : null
@@ -970,6 +986,34 @@ export function realTeacherData(): RealTeacherData {
       if (result?.status !== 'todo') throw new Error('Máy chủ chưa xác nhận mở lại bài. Hãy tải lại danh sách.')
       delete fullCache[assignmentId]
       roster = null
+    },
+    async markReviewed(items) {
+      if (!items.length) return
+      if (!await requireStaff()) throw new Error('Hãy đăng nhập bằng tài khoản giáo viên để đánh dấu đã xem.')
+      await writeSeen('mark_submissions_reviewed', { p_items: items.map(({ id, attemptNo }) => {
+        const { assignmentId, studentId } = parseSubmissionId(id)
+        return { assignment_id: assignmentId, student_id: studentId, attempt_no: attemptNo }
+      }) })
+    },
+    async newSubmissions() {
+      const found = await sb().rpc('new_submissions').then(unwrap).then(undefined, missingExamFallback(null))
+      return found && {
+        pendingCount: found.pending_count,
+        autoCount: found.auto_count,
+        seenUpTo: found.seen_up_to,
+        items: found.items.map((row: { assignment_id: string; student_id: string; attempt_no: number; student_name: string | null; group_name: string | null; title: string; submitted_at: string; auto_graded: boolean }) => ({
+          id: submissionId(row.assignment_id, row.student_id),
+          attemptNo: row.attempt_no,
+          studentName: row.student_name || 'Học sinh',
+          className: classKey(row.group_name),
+          examTitle: row.title,
+          submittedAtIso: row.submitted_at,
+          autoGraded: row.auto_graded,
+        })),
+      }
+    },
+    async markSubmissionsSeen(upTo) {
+      await writeSeen('mark_submissions_seen', { p_up_to: upTo })
     },
     async reportedQuestions() {
       return loadReportedQuestions(await reportStaff())

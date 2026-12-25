@@ -71,9 +71,9 @@ export async function linkGoogle() {
 // Chữ trên URL ai cũng sửa được: chỉ dùng mã để chọn câu, không hiện nguyên văn
 function returnError(error, code) {
   if (code === 'identity_already_exists')
-    return 'Google này đã thuộc một tài khoản khác trong app nên không liên kết được. Hãy chọn Google khác hoặc báo giáo viên.'
+    return 'Google này đã thuộc một tài khoản khác trong app nên không liên kết được. Hãy chọn Google khác hoặc nhờ hỗ trợ.'
   if (error === 'access_denied')
-    return 'Bạn đã hủy, hoặc tài khoản Google này không được phép vào app. Hãy thử lại hoặc báo giáo viên.'
+    return 'Bạn đã hủy, hoặc tài khoản Google này không được phép vào app. Hãy thử lại hoặc nhờ hỗ trợ.'
   return 'Chưa kết nối được với Google. Hãy thử lại.'
 }
 

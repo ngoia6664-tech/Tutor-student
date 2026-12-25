@@ -109,7 +109,7 @@ Hàm: `gradingQueue()`, `gradingDetail(id)`, `saveGrade(id, score, feedback)` (`
 Mã bài nộp `"<assignment_id>:<student_id>"` chỉ là địa chỉ: RLS `assignment_recipients_teacher_all` (`teaches(student)` và đọc được bài) quyết ai ghi được.
 | Trường mẫu | Nguồn thật | Có | Chặng 4 |
 |---|---|---|---|
-| Hàng đợi (Cần chấm / Đã chấm) | `assignment_recipients` status `done` / `checked`, chỉ `grade_access.canGrade`, cũ nhất trước | ✅ | |
+| Hàng đợi (Cần chấm / Đã chấm) | `assignment_recipients` status `done` / `checked`, chỉ `grade_access.canGrade`, mới nộp trước | ✅ | |
 | `studentName`, `className` | `profiles.full_name`; nhóm của em (`teacher_students` → `student_groups`) | ✅ | |
 | `examTitle`, `kind`, `isThpt` | `assignments.title`, `assignmentKind`, `is_exam` | ✅ / ⚠ (nhãn loại) | |
 | `submittedAt`, `durationMinutes` | `submitted_at`; `submitted_at − started_at` (như `minutesUsed`), thiếu → "—" | ✅ | |

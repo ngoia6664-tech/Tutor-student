@@ -10,6 +10,7 @@ import {
   MOCK_FEEDBACK,
 } from '../../teacher-new/data/mockData'
 import { defaultPublishAt, laterExamPublishAt, maxScores, parseMaxScores, questionLabels, questionTotal } from '../exam.js'
+import { countResults, questionResult } from '../questionResult.js'
 import { checkAssignmentTiming, checkExamPublish, checkExamSchedule, EXAM_SCORES_LOCK, questionMaxScores, recipientStates, sameExamSchedule, type AssignOptions } from './assigning'
 import { blankDraft, checkAssignmentDraft, STALE_ASSIGNMENT, type AssignmentDraft, type AssignmentEditorData } from './assignmentDraft'
 import { mockLibraryTree } from './libraryTree'
@@ -55,6 +56,28 @@ const SLOTS: TeachingSlot[] = [
   { id: 'slot-afternoon', time: '13:30 – 14:15', className: 'Lớp 12A1', studentsCount: 44, room: 'Phòng P301', topic: 'Giao thoa ánh sáng & Luyện đề 18–4–6', status: 'afternoon', badge: '13:30 · Ca chiều', badgeClass: 'pill', actionLabel: 'Đề luyện', actionTab: 'exam-builder' },
   { id: 'slot-past', time: '07:30 – 08:15', className: 'Lớp 8A', studentsCount: 40, room: 'Phòng P201', topic: 'Phương trình bậc hai & Định lý Vi-ét', status: 'done', badge: '✓ Đã dạy', badgeClass: 'pill is-done', actionLabel: 'Sổ điểm', actionTab: 'students' },
 ]
+
+// Lời giải mẫu, mỗi loại câu một mục; câu không có ở đây là giáo viên chưa nhập
+const METHODS: Record<string, string> = {
+  'sub1-3': 'Đổi đơn vị: $18\\ \\text{km/h} = 5\\ \\text{m/s}$.\n\nĐộng năng: $W_đ = \\dfrac{1}{2}mv^2 = \\dfrac{1}{2} \\cdot 2 \\cdot 5^2 = 25\\ \\text{J}$.',
+  'sub1-4': 'Chuyển vế: $2x = 6 \\Rightarrow x = 3$. Chọn **B**.',
+  'sub1-5': 'Hệ số góc $a = -2 < 0$ nên hàm số nghịch biến. Đồ thị cắt trục tung tại $(0; 4)$ và trục hoành tại $(2; 0)$.',
+  'sub1-6': 'Hệ số góc: $a = \\dfrac{y_B - y_A}{x_B - x_A} = \\dfrac{0 - 4}{2 - 0} = -2$.',
+  'sub2-4': 'Phương trình có nghiệm kép khi $\\Delta\' = 1 - m = 0$, suy ra $m = 1$.',
+}
+
+// Kết quả máy chấm ghi sẵn trong bài mẫu (gradingSamples.ts)
+const GIVEN_RESULTS = new Map<string, GradingQuestion['result'] | undefined>(INITIAL_GRADING_QUEUE.flatMap((entry) => entry.questions.map((q) => [`${entry.id}-${q.no}`, q.result] as const)))
+
+/** Bài mẫu không ghi sẵn kết quả thì chỉ có chữ và isCorrect; câu sai mà vẫn có điểm là đúng một phần. */
+const sampleResult = (q: Pick<GradingQuestion, 'exerciseId' | 'studentAnswer' | 'correctAnswer' | 'isCorrect' | 'maxScore' | 'autoScore'>, teacherScore: number | null) => {
+  const given = GIVEN_RESULTS.get(q.exerciseId)
+  if (given && teacherScore === null) return given
+  const score = teacherScore ?? (q.isCorrect === false ? q.autoScore : null)
+  return questionResult({ kind: 'short' }, { answer: { text: given === 'blank' ? '' : q.studentAnswer }, is_correct: q.isCorrect }, q.correctAnswer, score === null ? null : { score, maxScore: q.maxScore }, false)
+}
+
+const reviewCountOf = (questions: GradingQuestion[]) => countResults(questions.map((q) => q.result)).review
 
 // Vài bài cũ cho một em để vẽ được đường tiến bộ (có điểm 0); các em còn lại chỉ có bài đã chấm trong hàng đợi, hoặc chưa có gì
 const EARLIER_SCORES: Record<string, ScorePoint[]> = {
@@ -221,26 +244,38 @@ export function mockTeacherData(): TeacherData {
   }
   const blank = INITIAL_GRADING_QUEUE.find((entry) => entry.id === 'sub6')!
   const grading = [...INITIAL_GRADING_QUEUE, {
-    ...blank, id: 'sub8', studentId: 'HS0005', studentName: studentById.get('HS0005')!.name, className: studentById.get('HS0005')!.className,
+    ...blank, id: 'sub8', autoGraded: true, studentId: 'HS0005', studentName: studentById.get('HS0005')!.name, className: studentById.get('HS0005')!.className,
     submittedAt: '15/01 21:30', score: 0, autoSuggested: 0, feedback: '',
     questions: blank.questions.map((q) => ({ ...q, studentAnswer: '', score: 0, isCorrect: false, teacherNote: '', imageUrl: undefined })),
   }].map((entry) => ({
     ...entry,
-    commonExam: entry.id !== 'sub2',
+    commonExam: entry.commonExam ?? entry.id !== 'sub2',
     dueDate: entry.id === 'sub2' ? '14/01/2026' : '', isLate: entry.id === 'sub2', isBlank: entry.id === 'sub8',
     examId: entry.examId ?? `mock-exam-${INITIAL_GRADING_QUEUE.findIndex((item) => item.examTitle === entry.examTitle)}`,
     attemptNumber: entry.attemptNumber ?? 1,
-    questions: entry.questions.map((q): GradingQuestion => ({
-      ...q, part: null, partNo: q.no, exerciseId: `${entry.id}-${q.no}`, autoScore: q.isCorrect === null ? null : q.score,
-      teacherScore: entry.status === 'graded' ? q.score : null, needsReview: entry.status === 'pending' && q.isCorrect === null,
-      items: null,
-    })),
-  }))
+    submittedAtIso: entry.submittedAt.replace(/(\d\d)\/(\d\d) (.+)/, '2026-$2-$1T$3:00+07:00'),
+    questions: entry.questions.map((q): GradingQuestion => {
+      const exerciseId = `${entry.id}-${q.no}`
+      const autoScore = (q.result ? q.result === 'review' : q.isCorrect === null) ? null : q.score
+      const teacherScore = entry.status === 'graded' && !entry.autoGraded ? q.score : null
+      return {
+        ...q, part: q.part ?? null, partNo: q.partNo ?? q.no, exerciseId, autoScore, teacherScore,
+        methodMd: q.methodMd ?? METHODS[exerciseId] ?? '', result: sampleResult({ ...q, exerciseId, autoScore }, teacherScore),
+        needsReview: entry.status === 'pending' && autoScore === null, items: q.items ?? null,
+      }
+    }),
+  })).map((entry) => ({
+    ...entry,
+    autoGraded: !!entry.autoGraded,
+    reviewedAt: entry.status === 'pending' || entry.autoGraded ? entry.reviewedAt ?? null : entry.submittedAtIso,
+    reviewCount: reviewCountOf(entry.questions),
+  })).sort((a, b) => Date.parse(b.submittedAtIso) - Date.parse(a.submittedAtIso))
   let queue = grading
+  let seenAt = '2026-01-15T20:30:00+07:00'
   // Tính lúc đọc để bài vừa chấm thử hiện ngay
   function withProgress(student: typeof students[number]) {
     const graded = queue.filter((row) => row.studentId === student.id && row.status === 'graded' && row.score !== null)
-      .map((row) => ({ row, at: row.submittedAt.replace(/(\d\d)\/(\d\d) (.+)/, '2026-$2-$1T$3:00+07:00') }))
+      .map((row) => ({ row, at: row.submittedAtIso }))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
     const noted = [...graded].reverse().find(({ row }) => feedbackText(row.feedback))
     return {
@@ -429,7 +464,7 @@ export function mockTeacherData(): TeacherData {
       return { ...meta, kind, isExam, exercises: exercises.map(({ max_score: _, ...e }, i) => ({ ...e, maxScore: max[i] })) }
     },
     gradingQueue: async () => queue,
-    gradingDetail: async () => ({ canSaveQuestionScores: true }), // mẫu đã có sẵn câu hỏi
+    gradingDetail: async (id) => ({ canSaveQuestionScores: true, questions: queue.find((item) => item.id === id)?.questions ?? [] }),
     // Mô phỏng: không gửi gì đi đâu
     saveGrade: async (id, score, feedback, _attemptNo, _status, questionScores, notes) => {
       const entry = queue.find((item) => item.id === id)
@@ -441,13 +476,14 @@ export function mockTeacherData(): TeacherData {
       }
       const row = tracking.get(entry?.examId ?? '')?.rows.find((student) => student.studentId === entry?.studentId)
       if (row) Object.assign(row, { status: 'checked', score })
-      queue = queue.map((item) => item.id === id ? {
-        ...item, status: 'graded', score, feedback,
-        questions: item.questions.map((q) => {
+      queue = queue.map((item) => {
+        if (item.id !== id) return item
+        const questions = item.questions.map((q) => {
           const teacherScore = questionScores ? questionScores[q.exerciseId] : score === item.score ? q.teacherScore : null
-          return { ...q, teacherScore, score: teacherScore ?? q.autoScore ?? 0, needsReview: false, teacherNote: notes?.[q.exerciseId]?.trim() ?? q.teacherNote }
-        }),
-      } : item)
+          return { ...q, teacherScore, result: sampleResult(q, teacherScore), score: teacherScore ?? q.autoScore ?? 0, needsReview: false, teacherNote: notes?.[q.exerciseId]?.trim() ?? q.teacherNote }
+        })
+        return { ...item, status: 'graded', score, feedback, questions, autoGraded: false, reviewedAt: new Date().toISOString(), reviewCount: reviewCountOf(questions) }
+      })
       return { score, feedback }
     },
     reopenSubmission: async (id, attemptNo, feedback, status) => {
@@ -464,6 +500,25 @@ export function mockTeacherData(): TeacherData {
         heldFeedback: Boolean(data?.exam && (feedback ?? entry?.feedback)?.trim()),
       })
       queue = queue.filter((item) => item.id !== id && !(item.examId === assignmentId && item.studentId === studentId))
+    },
+    markReviewed: async (items) => {
+      if (items.some(({ id, attemptNo }) => queue.find((item) => item.id === id)?.attemptNumber !== attemptNo)) throw new Error('Lượt này đã đổi, hãy tải lại trang chấm.')
+      const ids = new Set(items.map(({ id }) => id))
+      queue = queue.map((item) => ids.has(item.id) ? { ...item, reviewedAt: item.reviewedAt ?? new Date().toISOString() } : item)
+    },
+    newSubmissions: async () => {
+      const fresh = queue.filter((item) => Date.parse(item.submittedAtIso) > Date.parse(seenAt) && (item.status === 'pending' || (item.autoGraded && !item.reviewedAt)))
+      const pendingCount = fresh.filter((item) => item.status === 'pending').length
+      return {
+        pendingCount, autoCount: fresh.length - pendingCount, seenUpTo: new Date().toISOString(),
+        items: fresh.slice(0, 20).map(({ id, attemptNumber, studentName, className, examTitle, submittedAtIso, autoGraded }) => (
+          { id, attemptNo: attemptNumber, studentName, className, examTitle, submittedAtIso, autoGraded }
+        )),
+      }
+    },
+    markSubmissionsSeen: async (upTo) => {
+      if (!(Date.parse(upTo) <= Date.now())) throw new Error('Mốc đã xem không hợp lệ. Hãy tải lại trang.')
+      if (Date.parse(upTo) > Date.parse(seenAt)) seenAt = upTo
     },
     assignOptions: async (kind, id) => ({
       groups: classes.map(({ id, name }) => ({ id, name })),

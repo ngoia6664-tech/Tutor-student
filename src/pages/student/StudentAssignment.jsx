@@ -32,6 +32,8 @@ import QuestionGrid from '../../components/QuestionGrid.jsx'
 import { scrollToY } from '../../lib/scroller.js'
 import ResultProgress from '../../components/ResultProgress.jsx'
 import { loadAnswerNotes, NOTE_LABEL } from '../../lib/answerNotes.js'
+import { blankMatches, countResults, questionResult } from '../../lib/questionResult.js'
+import { loadMyQuestionScores } from '../../lib/questionScores.js'
 import ListLink from '../../components/ListLink.jsx'
 // Bản nháp câu trả lời (trên máy + máy chủ); trang Bài cần làm đọc lại để hiện "Đang làm dở"
 import { useDraftSync } from '../../lib/useDraftSync.js'
@@ -224,7 +226,7 @@ export default function StudentAssignment() {
 
     // Chỉ hỏi đáp án khi đã nộp và đã mở đáp án. (Dù có hỏi trước, RLS cũng trả về rỗng.)
     const ids = exercises.map((e) => e.id)
-    const [keyRows, images, reports, marks, retries, heldFeedback] = await Promise.all([
+    const [keyRows, images, reports, marks, retries, heldFeedback, questionScores] = await Promise.all([
       submitted && !prePublishCommon && ids.length
         ? supabase.from('answer_keys').select('exercise_id, answer_md, method_md, correct').in('exercise_id', ids).then(unwrap)
         : [],
@@ -234,11 +236,12 @@ export default function StudentAssignment() {
       loadMarks(ids, profile.id),
       submitted && !prePublishCommon ? loadRetries({ assignment_id: id, student_id: profile.id }) : [],
       loadHeld(),
+      prePublishCommon ? null : loadMyQuestionScores(rec, exercises, !!assignment.is_exam),
     ])
     const keys = Object.fromEntries(keyRows.map((k) => [k.exercise_id, k]))
     const answers = Object.fromEntries(myAnswers.map((a) => [a.exercise_id, a]))
     const retryNo = Math.max(rec.retry_retired_through ?? 0, retries.at(-1)?.attempt_no ?? 0) + 1
-    return { rec, assignment, examStatus, heldFeedback, exercises: exercises.map((e) => ({ ...e, kind: e.kind || 'essay' })), keys, images, answers, reports, marks, retries, retryNo, notes: notes[profile.id] || {} }
+    return { rec, assignment, examStatus, heldFeedback, exercises: exercises.map((e) => ({ ...e, kind: e.kind || 'essay' })), keys, images, answers, reports, marks, retries, retryNo, notes: notes[profile.id] || {}, questionScores }
   }, [id, profile.id])
 
   const hasRecord = Boolean(data && !data.moved && data.rec)
@@ -1050,6 +1053,19 @@ function ShuffleReviewNote() {
   return <p className="muted small">Đề của em đã được trộn. Phần xem lại theo thứ tự gốc của thầy cô.</p>
 }
 
+const RESULT_BADGE = { correct: ['Đúng', 'badge-ok'], partial: ['Đúng một phần', 'badge-warn'], wrong: ['Sai', 'badge-danger'], blank: ['Bỏ trống', 'badge-warn'] }
+
+// Điền khuyết, đúng/sai chưa trọn: "khớp 3/4 ô · còn thiếu 1 ô"
+function partsText(ex, mine, correct) {
+  if (!['fill_blank', 'true_false'].includes(ex.kind) || !correct || typeof correct !== 'object') return ''
+  const blank = ex.kind === 'fill_blank'
+  const unit = blank ? 'ô' : 'ý'
+  const parts = Object.entries(correct)
+  const hits = parts.filter(([id, key]) => blank ? blankMatches(id, key, mine) : String(mine?.answer?.tf?.[id]) === String(key)).length
+  const missing = parts.filter(([id]) => blank ? !String(mine?.answer?.blanks?.[id] ?? '').trim() : typeof mine?.answer?.tf?.[id] !== 'boolean').length
+  return `${blank ? 'khớp' : 'đúng'} ${hits}/${parts.length} ${unit}${missing ? ` · còn thiếu ${missing} ${unit}` : ''}`
+}
+
 // view: 0 = lần nộp chính thức, n = lần làm lại thứ n (chỉ đổi câu trả lời / số câu đúng đang hiện)
 function ReviewView({ data, studentId, view, setView, onRetry }) {
   const { rec, assignment: a, exercises, keys, images, retries, examStatus } = data
@@ -1057,7 +1073,14 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
   const prePublishCommon = Boolean(examStatus?.common && !examStatus.answers_open)
   const attempt = view ? retries.find((r) => r.attempt_no === view) : null
   const answers = attempt ? attempt.answers || {} : data.answers
-  const sum = prePublishCommon ? null : autoSummary(exercises, answers)
+  const { autoTotal } = autoSummary(exercises)
+  // Điểm thầy cô thuộc bài chính thức; lần làm lại chỉ có máy chấm và không có ảnh. images null = chưa đọc được: coi như có ảnh
+  const scores = attempt ? null : data.questionScores
+  const hasImages = !attempt && (!images || images.length > 0)
+  const resultOf = (ex, teacher) => questionResult(ex, answers[ex.id], keys[ex.id]?.correct, teacher, isExam, hasImages)
+  const results = prePublishCommon ? null : Object.fromEntries(exercises.map((ex) => [ex.id, resultOf(ex, scores?.[ex.id])]))
+  const counts = results && countResults(Object.values(results))
+  const reviewLabel = attempt ? 'Tự so với đáp án' : scores ? 'Không tính điểm' : rec.status === 'done' ? 'Chờ thầy cô chấm' : 'Chưa có điểm riêng'
   const groups = groupExercises(exercises, isExam)
   // Lời phê gắn với bài chính thức: xem lần làm lại thì ẩn
   const notes = attempt ? {} : data.notes
@@ -1067,7 +1090,7 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
       {a.shuffle && <ShuffleReviewNote />}
       {prePublishCommon
         ? <PendingExamReceipt exercises={exercises} answers={answers} publishAt={examStatus.answers_publish_at} submittedAt={rec.submitted_at ?? examStatus.submitted_at} />
-        : <ResultProgress exercises={exercises} answers={answers} labels={questionLabels(exercises, isExam)} notes={notes} />}
+        : <ResultProgress exercises={exercises} answers={answers} results={results} scored={!!scores} reviewLabel={reviewLabel} labels={questionLabels(exercises, isExam)} notes={notes} />}
       {!prePublishCommon && examStatus?.common && rec.status === 'checked' && rec.submitted_at && (
         <p className="muted small">Đã nộp lúc {formatDateTime(rec.submitted_at)}.</p>
       )}
@@ -1104,15 +1127,19 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
         </div>
       )}
       {/* Học sinh chỉ thấy số câu đúng, không thấy điểm máy cả bài: điểm chỉ hiện khi giáo viên đã lưu chấm */}
-      {sum?.autoTotal > 0 && (
+      {counts && (autoTotal > 0 || scores) && (
         <div className="card auto-score">
           <span className="auto-score-num">
-            {sum.correct}/{sum.autoTotal}
+            {counts.correct}/{scores ? exercises.length : autoTotal}
           </span>
-          <span>câu đúng, máy chấm phần trắc nghiệm và điền khuyết</span>
-          <span className="muted small" style={{ flexBasis: '100%' }}>
-            Ý điền khuyết viết khác đáp án nhưng vẫn đúng nghĩa sẽ được giáo viên xem lại.
+          <span>
+            câu đúng{counts.partial > 0 && `, ${counts.partial} câu đúng một phần`}, {scores ? 'theo điểm thầy cô cho' : 'máy chấm phần trắc nghiệm và điền khuyết'}
           </span>
+          {!scores && (
+            <span className="muted small" style={{ flexBasis: '100%' }}>
+              Ý điền khuyết viết khác đáp án nhưng vẫn đúng nghĩa sẽ được giáo viên xem lại.
+            </span>
+          )}
         </div>
       )}
 
@@ -1124,15 +1151,19 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
             {g.items.map(({ ex, no }) => {
               const k = prePublishCommon ? null : keys[ex.id]
               const mine = answers[ex.id]
+              const result = results?.[ex.id]
+              const [text, tone] = RESULT_BADGE[result] ?? [reviewLabel, 'badge-muted']
+              const parts = result && !['correct', 'blank'].includes(result) ? partsText(ex, mine, k?.correct) : ''
+              const machine = scores && resultOf(ex, null)
               return (
                 <div key={ex.id} className="question" id={`q-${ex.id}`}>
                   <div className="question-label">
                     Câu {no} {!isExam && <span className="badge">{KIND_LABEL[ex.kind]}</span>}
-                    {!prePublishCommon && mine?.is_correct === true && <span className="badge badge-ok">Đúng</span>}
-                    {!prePublishCommon && mine?.is_correct === false && <span className="badge badge-danger">Sai</span>}
+                    {result && <span className={`badge ${tone}`}>{text}{parts && ` · ${parts}`}</span>}
                     <MarkHard exerciseId={ex.id} studentId={studentId} marked={data.marks.has(ex.id)} hasNote={!!data.marks.get(ex.id)} onChange={(on) => syncMark(data.marks, ex.id, on)} />
                     <ReportQuestion exerciseId={ex.id} report={data.reports[ex.id]} />
                   </div>
+                  {machine && machine !== 'review' && machine !== result && <p className="muted small">Kết quả câu này theo điểm thầy cô cho, khác với máy chấm.</p>}
                   <ExerciseBody ex={ex} mode="review" name={`r-${ex.id}`} value={mine?.answer} correct={k?.correct ?? null} awaitingResults={prePublishCommon} />
                   {ex.kind === 'essay' && k?.answer_md && (
                     <div className="answer-box">

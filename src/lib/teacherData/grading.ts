@@ -3,6 +3,7 @@
 import { UNGROUPED, assignmentKind, vnDate } from './map'
 import { recState } from '../studentReport.js'
 import { exactScore, groupExercises, hasAnswerContent, maxScores, questionTotal } from '../exam.js'
+import { autoShare, blankMatches, questionResult } from '../questionResult.js'
 import { isSubmittedLate } from '../../teacher-new/utils/trackingUtils'
 import type { GradingQuestion, GradingSubmission } from './index'
 
@@ -27,6 +28,16 @@ export interface QueueRow {
   attempt_no: number | null
   assignment: { id: string; title: string; type?: string | null; is_exam?: boolean | null; due_date?: string | null; exam_settings?: { assignment_id: string } | { assignment_id: string }[] | null } | null
   student: { id: string; full_name: string | null } | null
+}
+
+/** Một dòng teacher_review_states (SQL GOP-Y-2) */
+export interface ReviewState {
+  assignment_id: string
+  student_id: string
+  attempt_no: number
+  auto_graded: boolean
+  reviewed_at: string | null
+  review_count: number
 }
 
 const avatarOf = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 6
@@ -55,12 +66,14 @@ export function blankSubmissions(rows: QueueRow[], answers: { assignment_id: str
   return new Set(rows.map((r) => submissionId(r.assignment_id, r.student_id)).filter((id) => !answered.has(id)))
 }
 
-/** Hàng đợi chấm: dòng đã nộp (done = chờ chấm, checked = đã chấm), cũ nhất trước. Câu hỏi để trống: mở bài mới tải (gradingDetail). */
-/** groupOf: học sinh → ID nhóm (G5-06: lọc theo ID, hai nhóm trùng tên không bị gộp) */
-export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>, groupOf: Record<string, string | null> = {}, blank = new Set<string>()): GradingSubmission[] {
+/** Hàng đợi chấm: dòng đã nộp (done = chờ chấm, checked = đã chấm), mới nộp trước, thiếu giờ nộp xếp cuối. Câu hỏi để trống: mở bài mới tải (gradingDetail). */
+/** groupOf: học sinh → ID nhóm (G5-06: lọc theo ID, hai nhóm trùng tên không bị gộp). reviews: hai lượt đọc riêng nên ghép theo cả lượt làm */
+export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>, groupOf: Record<string, string | null> = {}, blank = new Set<string>(), reviews: ReviewState[] = []): GradingSubmission[] {
+  const reviewOf = new Map(reviews.map((v) => [`${submissionId(v.assignment_id, v.student_id)}:${v.attempt_no}`,
+    { autoGraded: v.auto_graded, reviewedAt: v.reviewed_at, reviewCount: v.review_count }]))
   return rows
     .filter((r) => r.assignment && ['done', 'checked'].includes(recState(r, null)))
-    .sort((a, b) => (a.submitted_at || '').localeCompare(b.submitted_at || ''))
+    .sort((a, b) => (Date.parse(b.submitted_at!) || 0) - (Date.parse(a.submitted_at!) || 0))
     .map((r) => ({
       id: submissionId(r.assignment_id, r.student_id),
       studentId: r.student_id,
@@ -72,6 +85,7 @@ export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>
       examTitle: r.assignment!.title,
       kind: assignmentKind(r.assignment!),
       submittedAt: shortTime(r.submitted_at),
+      submittedAtIso: r.submitted_at,
       durationMinutes: minutes(r.started_at, r.submitted_at),
       status: r.status === 'checked' ? 'graded' : 'pending',
       score: r.status === 'checked' && r.score !== null ? Number(r.score) : null,
@@ -86,6 +100,7 @@ export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>
       isBlank: blank.has(submissionId(r.assignment_id, r.student_id)),
       submissionPath: r.submission_path,
       loaded: false,
+      ...reviewOf.get(`${submissionId(r.assignment_id, r.student_id)}:${r.attempt_no}`),
     }))
 }
 
@@ -118,7 +133,7 @@ const own = (o: Record<string, unknown>, k: string) => (Object.hasOwn(o, k) ? o[
 const optText = (o: Opt) => String(o?.statement ?? o?.text ?? '')
 const blankText = (v: unknown) => String(v ?? '').trim() || '—'
 
-/** Từng ý (Đúng/Sai, Điền khuyết) theo thứ tự options; giữ nguyên LaTeX trong text. Loại câu khác → null. */
+/** Từng ý (Đúng/Sai, Điền khuyết) theo thứ tự options; giữ nguyên LaTeX trong text. Loại câu khác → null. Ô điền khuyết chưa khớp là null: cách viết khác vẫn có thể đúng. */
 function itemsOf(ex: FullExercise, a?: AnswerRow): GradingQuestion['items'] {
   if (ex.kind === 'true_false') {
     const tf = objOf(a?.answer?.tf)
@@ -135,7 +150,7 @@ function itemsOf(ex: FullExercise, a?: AnswerRow): GradingQuestion['items'] {
     const key = objOf(ex.correct)
     return optsOf(ex).map((o) => {
       const id = String(o?.id ?? '')
-      return { id, text: optText(o), student: blankText(own(blanks, id)), correct: blankText(own(key, id)), isCorrect: null }
+      return { id, text: optText(o), student: blankText(own(blanks, id)), correct: blankText(own(key, id)), isCorrect: blankMatches(id, own(key, id), a) || null }
     })
   }
   return null
@@ -168,19 +183,10 @@ function keyText(ex: FullExercise): string {
   return ex.answer_md || 'Chưa nhập đáp án'
 }
 
-/** Phần điểm máy cho một câu bài thường (0..1). Đúng/sai chia đều cho số ý, ý bỏ trống = 0; loại khác đúng cả câu mới có điểm. Cùng luật course_auto_score. */
-function autoShare(ex: FullExercise, a?: AnswerRow): number {
-  if (a?.is_correct) return 1
-  if (ex.kind !== 'true_false' || !ex.correct || typeof ex.correct !== 'object') return 0
-  const key = Object.entries(ex.correct)
-  const tf = (a?.answer?.tf ?? {}) as Record<string, unknown>
-  return key.filter(([id, value]) => String(tf[id]) === String(value)).length / (key.length || 1)
-}
-
 /**
  * Câu hỏi + điểm từng câu, đúng thứ tự và số câu học sinh thấy (đề thi: Phần I, II, III, câu khác). Điểm tối đa theo maxScores (chưa làm tròn: màn hình tự làm tròn khi hiện, đừng cộng số đã làm tròn).
  * Điểm máy: đề thi = điểm THPT máy chủ tính (submission_answers.points); bài thường = điểm câu × autoShare.
- * saved: điểm giáo viên đã lưu theo mã câu; graded: bài đã có điểm tổng (không nhắc xem lại nữa).
+ * saved: điểm giáo viên đã lưu theo mã câu; graded: bài đã có điểm tổng (không nhắc xem lại nữa); hasImages: đọc được ảnh nộp kèm (chỉ dùng cho result).
  */
 export function toGradingQuestions(
   exercises: FullExercise[],
@@ -188,7 +194,8 @@ export function toGradingQuestions(
   isExam: boolean,
   notes: Record<string, string> = {},
   saved: Record<string, number | string> = {},
-  graded = false
+  graded = false,
+  hasImages = false
 ): GradingQuestion[] {
   const max = maxScores(exercises, isExam)
   const maxOf = new Map(exercises.map((ex, i) => [ex, max[i]]))
@@ -199,7 +206,7 @@ export function toGradingQuestions(
     const maxScore = maxOf.get(ex)!
     const isCorrect = a?.is_correct ?? null
     const autoScore = !AUTO.includes(ex.kind) || (isExam && !maxScore) ? null
-      : isExam ? Number(a?.points || 0) : maxScore * autoShare(ex, a)
+      : isExam ? Number(a?.points || 0) : maxScore * autoShare(ex.kind, ex.correct, a)
     const teacherScore = saved[ex.id] === undefined ? null : exactScore(Number(saved[ex.id]), maxScore)
     return {
       no: i + 1,
@@ -210,12 +217,14 @@ export function toGradingQuestions(
       prompt: ex.question_md || '',
       studentAnswer: answerText(ex, a?.answer) || '(Không trả lời)',
       correctAnswer: keyText(ex),
+      methodMd: ex.method_md || '',
       maxScore,
       score: teacherScore ?? autoScore ?? 0,
       autoScore,
       teacherScore,
       needsReview: !graded && teacherScore === null && isCorrect === null && (ex.kind === 'essay' || ex.kind === 'fill_blank'),
       isCorrect,
+      result: questionResult(ex, a, ex.correct, teacherScore === null ? null : { score: teacherScore, maxScore }, isExam, hasImages),
       teacherNote: notes[ex.id] || '',
       options: ex.kind === 'mcq' ? optsOf(ex).map((o) => `${o.label}. ${o.text ?? ''}`) : undefined,
       items: itemsOf(ex, a),
