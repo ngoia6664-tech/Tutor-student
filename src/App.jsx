@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useBlocker, useLocation, useParams } f
 import Login from './pages/Login.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Layout from './components/Layout.jsx'
+import ConsentGate from './components/ConsentGate.jsx'
 import ProtectedRoute, { homeOf } from './components/ProtectedRoute.jsx'
 import RootRedirect from './components/RootRedirect.jsx'
 import { Pages, TeacherPreview } from './pages/registry.js'
@@ -44,6 +45,7 @@ const {
   AdminArchives,
   Help,
   JoinGroup,
+  Legal,
 } = Pages
 
 // Đường cũ /tutor/* (đã đổi thành /teacher/*): chuyển hướng giữ đuôi + query + hash
@@ -140,8 +142,10 @@ function AppRoutes({ embedded = false }) {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/join" element={<JoinGroup />} />
-      <Route path="/join/:code" element={<JoinGroup />} />
+      <Route path="/join" element={<ConsentGate><JoinGroup /></ConsentGate>} />
+      <Route path="/join/:code" element={<ConsentGate><JoinGroup /></ConsentGate>} />
+      <Route path="/chinh-sach" element={<Legal />} />
+      <Route path="/dieu-khoan" element={<Legal terms />} />
 
       <Route path="/tutor/*" element={<OldTutorRedirect />} />
 

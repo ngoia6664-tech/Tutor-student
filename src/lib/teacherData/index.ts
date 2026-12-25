@@ -237,7 +237,7 @@ export interface LibraryExercise {
   id: string
   kind: 'mcq' | 'true_false' | 'short' | 'fill_blank' | 'essay'
   question_md: string
-  options?: { label?: string; text?: string; id?: string; statement?: string }[] | null
+  options?: { label?: string; text?: string; id?: string; statement?: string; fixed?: boolean }[] | null
   images?: { src?: string; alt?: string; caption?: string }[]
   correct?: string | Record<string, boolean | string> | null
   answer_md?: string | null
@@ -342,8 +342,26 @@ export interface Me {
   role: 'teacher' | 'admin'
 }
 
+/** Liên kết Google của người đang dùng */
+export interface GoogleLink {
+  /** false: máy chủ chưa bật Google, ẩn cả khối. null: không hỏi được, hiện "Chưa kiểm được đăng nhập Google. Hãy tải lại trang." và chưa cho liên kết */
+  enabled: boolean | null
+  /** Email đăng nhập của tài khoản đang dùng: hiện cùng tên ở me() ngay trên nút, để máy chung không liên kết nhầm người */
+  account: string | null
+  /** Email Google đã liên kết. null: chưa liên kết khi enabled là true, chưa biết khi enabled là null */
+  email: string | null
+  /** Đang ở trình duyệt trong Zalo, Facebook...: Google từ chối. Thay nút bằng hướng dẫn mở link này ở Chrome / Safari. null: dùng nút được. */
+  openOutside: string | null
+  /** Vừa quay về sau linkGoogle(): mở lại khối này để báo. error null là không có lỗi, luôn null khi đã có email. Giữ nguyên đến khi tải lại trang; null: không phải vừa quay về. */
+  returned: { error: string | null } | null
+}
+
 interface TeacherDataBase extends ReviewExtras, LibraryTreeActions {
   me(): Promise<Me>
+  /** Gọi một lần lúc mở giao diện để bắt được `returned` */
+  googleLink(): Promise<GoogleLink>
+  /** Bản thật rời trang sang Google rồi quay lại đúng trang này: hỏi trước nếu còn việc chưa lưu. Lỗi là câu tiếng Việt qua errMsg. Bản mock liên kết ngay. */
+  linkGoogle(): Promise<void>
   overview(): Promise<OverviewData>
   /** Riêng phần "Bản mới" của Trang chủ; lỗi thì ném ra */
   versionNotices(): Promise<SharedVersionNotice[]>

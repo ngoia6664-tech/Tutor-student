@@ -14,8 +14,8 @@
 .daily-welcome[data-flying="true"] .welcome-copy{animation:welcome-collapse .3s both}
 .daily-welcome[data-flying="true"] .welcome-scrim{animation:welcome-fade .45s both}
 .daily-welcome[data-flying="true"] .welcome-glow{animation:welcome-fade .2s both}
-[data-theme="dark"] .daily-welcome{color:#fff1d2}
-[data-theme="dark"] .welcome-scrim{background:radial-gradient(ellipse at 50% 32%,#33452df7,#201c16f7 75%)}
+[data-theme="dark"] .daily-welcome{color:#f3f4f6}
+[data-theme="dark"] .welcome-scrim{background:radial-gradient(ellipse at 50% 32%,#1e2d24f7,#141618f7 75%)}
 [data-theme="dark"] .daily-welcome[data-role="student"]{color:#edf6ff}
 [data-theme="dark"] .daily-welcome[data-role="student"] .welcome-scrim{background:radial-gradient(ellipse at 78% 30%,#386fc438,transparent 58%),radial-gradient(ellipse at 38% 35%,#174674f5,#081b33f5)}
 @keyframes welcome-pop{from{transform:scale(.94)}to{transform:scale(1)}}

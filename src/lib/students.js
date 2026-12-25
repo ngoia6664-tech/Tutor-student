@@ -54,9 +54,20 @@ export async function removeStudentFromClass(studentId) {
   requireRows(unwrap(await supabase.from('teacher_students').delete().eq('teacher_id', await myId()).eq('student_id', studentId).select('student_id')), NO_STUDENT)
 }
 
-// Học sinh nhập mã nhóm (hoặc mở link /join/<mã>): trả về {group_id, group_name, teacher_id, teacher_name}
-export async function joinGroup(code) {
-  return unwrap(await supabase.rpc('join_group', { p_code: code.trim().toUpperCase() }))
+// Lớp của một mã, để em xác nhận trước khi vào: {group_id, group_name, teacher_id, teacher_name}
+// + firstTime: em chưa có giáo viên nào · joined: đang ở lớp này · moving: đang ở nhóm khác của giáo viên này
+export async function previewGroup(code) {
+  const [group, mine] = await Promise.all([
+    supabase.rpc('join_group_preview', { p_code: code }).then(unwrap),
+    supabase.from('teacher_students').select('teacher_id, group_id').eq('student_id', await myId()).then(unwrap),
+  ])
+  const current = mine.find((r) => r.teacher_id === group.teacher_id)?.group_id
+  return { ...group, firstTime: !mine.length, joined: current === group.group_id, moving: !!current && current !== group.group_id }
+}
+
+// Vào lớp: trả về {group_id, group_name, teacher_id, teacher_name}. Máy chủ chỉ nhận fullName khi em chưa có giáo viên nào.
+export async function joinGroup(code, fullName) {
+  return unwrap(await supabase.rpc('join_group_with_name', { p_code: code, p_full_name: fullName }))
 }
 
 // Học sinh của giáo viên này, kèm nhóm (group_name suy từ teacher_students.group_id; các nơi khác vẫn đọc s.group_name)

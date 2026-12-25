@@ -4,17 +4,17 @@ import type { SharedVersionNotice, TeacherData } from '../../lib/teacherData'
 import type { VersionChoice } from '../../lib/teacherData/reviewExtras'
 import VersionChoiceDialog, { type ChooseVersion } from '../components/VersionChoiceDialog'
 import VersionCompareDialog from '../components/VersionCompareDialog'
-import { canCompare, oldVersionLabel } from '../utils/sharedVersion'
+import { oldVersionLabel } from '../utils/sharedVersion'
 
 export default function VersionsPage({ notices, source, onChoose }: {
   notices: SharedVersionNotice[]
-  source: Pick<TeacherData, 'mode' | 'libraryDetail'>
+  source: Pick<TeacherData, 'compareVersions'>
   onChoose: ChooseVersion
 }) {
   const [asking, setAsking] = useState<{ notice: SharedVersionNotice; choice: VersionChoice } | null>(null)
   const [comparing, setComparing] = useState<SharedVersionNotice | null>(null)
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')), [])
+  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')))
 
   return (
     <div className="page-block versions-viewport">
@@ -30,7 +30,7 @@ export default function VersionsPage({ notices, source, onChoose }: {
               </div>
               <p><span className="muted">{n.subject}</span>{n.changeNote && <> · Có gì mới: {n.changeNote}</>}</p>
               <div className="ver-actions">
-                {canCompare(source.mode, n) && <button type="button" className="btn-secondary btn-sm" onClick={() => setComparing(n)}>So sánh hai bản</button>}
+                <button type="button" className="btn-secondary btn-sm" onClick={() => setComparing(n)}>So sánh hai bản</button>
                 <button type="button" className="btn-secondary btn-sm" onClick={() => setAsking({ notice: n, choice: 'keep' })}>Giữ bản cũ</button>
                 <button type="button" className="btn-primary btn-sm" onClick={() => setAsking({ notice: n, choice: 'update' })}>Cập nhật</button>
               </div>

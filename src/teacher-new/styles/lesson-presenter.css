@@ -1,4 +1,4 @@
-/* Màn chiếu bài giảng (kiểu Từng màn). Mọi lớp đặt tiền tố lp-, màu lấy từ biến của palette.css. */
+/* Màn chiếu bài giảng (kiểu Từng màn và Kéo xuống). Mọi lớp đặt tiền tố lp-, màu lấy từ biến của palette.css. */
 
 .lp-dialog {
   position: fixed;
@@ -569,6 +569,34 @@
   pointer-events: none;
 }
 
+/* Kiểu Kéo xuống: cả bài trong một vùng cuộn, cột chữ hẹp lại cho dễ đọc. */
+.lp-stage.lp-stage-flow {
+  padding: 0;
+}
+
+.lp-page-content.lp-flow {
+  width: 100%;
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+  padding-top: 20px;
+}
+
+.lp-page-content.lp-flow:not(.lp-measuring) {
+  height: 100%;
+}
+
+.lp-flow > .lp-page-flow {
+  width: min(var(--lp-page-width), 40em);
+  margin: 0 auto 1.6em;
+}
+
+/* Mục cuối dù ngắn vẫn lên được tới mép trên khi nhảy tới. */
+.lp-flow:not(.lp-measuring) > .lp-page-flow:last-child {
+  min-height: 100%;
+  margin-bottom: 0;
+  padding-bottom: 1em;
+}
+
 /* Trạng thái đang tải / lỗi / không có nội dung chữ */
 .lp-loading {
   margin: auto;
@@ -725,6 +753,27 @@
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Kiểu đang chọn tô đặc */
+.lp-mode {
+  display: flex;
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.lp-mode button {
+  border: 0;
+  font-size: 13px;
+  padding: 6px 9px;
+}
+
+.lp-dialog .lp-root .lp-mode button[aria-pressed="true"] {
+  background: var(--green);
+  color: var(--on-green);
+  font-weight: 600;
 }
 
 .lp-font-controls {
@@ -990,6 +1039,49 @@
   .lp-controls .lp-continue {
     min-width: 110px;
     padding: 8px 12px;
+  }
+}
+
+/* Điện thoại: thanh điều khiển hai hàng gọn, đủ nút mà không tràn ngang. */
+@media (max-width: 600px) {
+  .lp-root {
+    --lp-page-height: calc(100dvh - 120px);
+  }
+
+  .lp-flow {
+    --lp-page-width: calc(100vw - 32px);
+  }
+
+  .lp-controls {
+    height: 88px;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: space-between;
+    gap: 4px 6px;
+    padding: 0 8px;
+  }
+
+  .lp-control-nav {
+    order: -1;
+    flex-basis: 100%;
+    gap: 6px;
+  }
+
+  .lp-controls .lp-section-picker {
+    flex: 1 1 0;
+    max-width: none;
+  }
+
+  .lp-section-picker-label {
+    flex: 1;
+  }
+
+  .lp-controls .lp-continue {
+    min-width: 0;
+  }
+
+  .lp-control-tools {
+    gap: 4px;
   }
 }
 

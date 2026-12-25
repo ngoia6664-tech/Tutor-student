@@ -1,0 +1,113 @@
+/* Trình soạn / nhập bài mở trong khung của Kho (giao diện giáo viên mới): bản tối than chì,
+   màu lấy theo khối tối của teacher-new/styles/palette.css. Chỉ đổi biến của base.css khi gốc trang
+   có data-library-frame; trang thường, màn học sinh và app cũ không đổi. Phải import sau base.css. */
+:root[data-library-frame]:not([data-theme="light"]) {
+  --bg: #141618;
+  --surface: #1c1f22;
+  --surface-solid: #1c1f22;
+  --surface-2: #22262a;
+  --border: #2e3338;
+  --border-strong: #454c54;
+  --field-border: #6f7781; /* viền ô nhập: ≥ 3:1 với nền, thẻ và ô */
+  --text: #f3f4f6;
+  --muted: #a0a8b0;
+  --primary: #88d1a1;
+  --accent: #f4cd87;
+  --grad: linear-gradient(100deg, #2d7348, #3d9960);
+  --grad-soft: linear-gradient(100deg, rgba(110, 200, 142, 0.18), rgba(110, 200, 142, 0.08));
+  --glow: 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+  --primary-soft: rgba(110, 200, 142, 0.16);
+  --ok: #88d1a1;
+  --ok-soft: #1d2f24;
+  --danger: #ffa69e;
+  --danger-soft: #321d1e;
+  --warn: #f4cd87;
+  --warn-soft: #2e2618;
+  --aura-1: transparent;
+  --aura-2: transparent;
+  --btn-primary: #2d7348;
+  --btn-primary-border: #3a694b;
+  --btn-primary-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --btn-primary-hover-ring: 0 0 0 3px rgba(110, 200, 142, 0.35);
+  --btn-moment: #2d7348;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.22), 0 8px 20px -4px rgba(0, 0, 0, 0.32);
+  --focus: rgba(110, 200, 142, 0.75);
+  --spot: transparent;
+  --scroll-thumb: rgba(160, 168, 176, 0.35);
+  --scroll-thumb-hover: rgba(160, 168, 176, 0.6);
+  --topbar-bg: rgba(20, 22, 24, 0.94);
+  --topbar-glass: rgba(20, 22, 24, 0.82);
+  --wood-light: #a0a8b0;
+  --wood-mid: #6f7781;
+  --wood-dark: #282d32;
+}
+
+/* content.css đặt cứng #74c69d trên nền xanh chồng hai lớp: chỉ đạt 4,3:1 trên than chì */
+:root[data-library-frame]:not([data-theme="light"]) .choice.is-right .choice-tag {
+  color: var(--ok);
+}
+
+/* Ô chọn chủ đề chỉ viền --border (1,3:1). :where giữ độ ưu tiên thấp để viền lúc mở vẫn thắng. */
+:where(:root[data-library-frame]:not([data-theme="light"])) .tp-trigger {
+  border-color: var(--field-border);
+}
+:where(:root[data-library-frame]:not([data-theme="light"])) .tp-trigger:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+/* Các luật tối đặt màu nâu cứng (content.css, dialog.css, exam.css). Trạng thái đang chọn / nguy hiểm
+   có thêm lớp nên vẫn thắng. */
+:root[data-library-frame]:not([data-theme="light"]) :is(.tab, .tf-pick, .lesson-mode-btn) {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+@media (hover: hover) {
+  :root[data-library-frame]:not([data-theme="light"]) :is(.tab, .tf-pick, .lesson-mode-btn):hover {
+    border-color: var(--field-border);
+    background: var(--surface-2);
+    color: var(--text);
+    box-shadow: none;
+  }
+  :root[data-library-frame]:not([data-theme="light"]) .choice:hover .choice-label {
+    border-color: var(--field-border);
+    background: var(--surface-2);
+    color: var(--text);
+    box-shadow: none;
+  }
+}
+:root[data-library-frame]:not([data-theme="light"]) .dlg-overlay {
+  background: rgba(0, 0, 0, 0.65);
+}
+:root[data-library-frame]:not([data-theme="light"]) .dlg-card {
+  border-color: var(--border-strong);
+  border-top-color: var(--wood-mid);
+  background: var(--surface);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+:root[data-library-frame]:not([data-theme="light"]) .dlg-say {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+:root[data-library-frame]:not([data-theme="light"]) .dlg-card .dlg-say::before {
+  border-bottom-color: var(--border-strong);
+}
+
+/* Vệt tím "vũ trụ" của app cũ (layout.css, components.css, content.css): bảng màu than chì không có tím */
+:root[data-library-frame]:not([data-theme="light"]) .page-head h1::after {
+  content: none;
+}
+:root[data-library-frame]:not([data-theme="light"]) .card {
+  box-shadow: var(--shadow);
+}
+:root[data-library-frame]:not([data-theme="light"]) .custom-select-item.is-selected {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+:where(:root[data-library-frame]:not([data-theme="light"])) .choice:hover {
+  border-color: var(--field-border);
+}
+:where(:root[data-library-frame]:not([data-theme="light"])) .btn {
+  --ripple: rgba(110, 200, 142, 0.3);
+}

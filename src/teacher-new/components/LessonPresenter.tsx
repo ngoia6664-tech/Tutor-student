@@ -1,26 +1,52 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { LibraryDetail, TeacherData } from '../../lib/teacherData'
 import { useTheme } from '../../lib/theme.js'
 import { useAsync } from '../../lib/useAsync.js'
 import {
   FONT_STEPS,
+  PHONE,
+  anchorAtLine,
   exitPresenterFullscreen,
   hasPresentableText,
+  lineOfAnchor,
   pageAtAnchor,
   readLessonProgress,
   readPresenterFontStep,
+  readPresenterMode,
   requestPresenterFullscreen,
   resolveEscapeAction,
   stepPageIndex,
   stripLeadingNumber,
   writeLessonProgress,
   writePresenterFontStep,
+  writePresenterMode,
+  type FlowBlock,
   type LessonAnchor,
   type PaginatedLesson,
+  type PresenterMode,
 } from '../utils/lessonPresenter'
 import { paginateLesson } from '../utils/paginateLesson'
 import '../styles/lesson-presenter.css'
+
+// Kiểu Kéo xuống: khoảng trống phía trên khi nhảy tới một mục, bằng padding-top của .lp-flow.
+const FLOW_TOP = 20
+
+/** Vị trí các khối so với đầu vùng cuộn, theo thứ tự đọc; `first` là mục đầu tiên có trong vùng. */
+function flowBlocks(el: HTMLElement, first = 0): FlowBlock[] {
+  const base = el.getBoundingClientRect().top - el.scrollTop
+  return [...el.children].flatMap((wrap, i) =>
+    [wrap, ...[...wrap.querySelectorAll('[data-block]')].filter((n) => !n.querySelector('[data-block]'))].map((node) => {
+      const { top, height } = node.getBoundingClientRect()
+      const heading = node === wrap
+      return { section: first + i, block: heading ? 0 : Number((node as HTMLElement).dataset.block), top: top - base, height, heading }
+    }),
+  )
+}
+
+function reducedMotion() {
+  return document.documentElement.dataset.motion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 export interface LessonPresenterProps {
   source: Pick<TeacherData, 'libraryDetail'>
@@ -66,6 +92,12 @@ export default function LessonPresenter({
   const [paginateAttempt, setPaginateAttempt] = useState(0)
   const [index, setIndex] = useState(0)
   const [fontStep, setFontStep] = useState<number>(() => readPresenterFontStep())
+  // Xét cỡ màn một lần lúc mở: xoay máy không tự đổi kiểu xem.
+  const [mode, setMode] = useState<PresenterMode>(() =>
+    readPresenterMode(typeof window !== 'undefined' && Boolean(window.matchMedia?.(PHONE).matches)),
+  )
+  const flow = mode === 'cuon'
+  const [flowPct, setFlowPct] = useState(0)
   const [viewport, setViewport] = useState(0)
   const [toc, setToc] = useState(false)
   const [image, setImage] = useState<{ src: string; caption: string } | null>(null)
@@ -87,6 +119,7 @@ export default function LessonPresenter({
   const wasFullscreen = useRef(
     typeof document !== 'undefined' && Boolean(document.fullscreenElement),
   )
+  const glideRef = useRef({ top: 0, at: -Infinity })
   const exitingRef = useRef(false)
   const lastEscTime = useRef(0)
   const onExitRef = useRef(onExit)
@@ -98,6 +131,12 @@ export default function LessonPresenter({
 
   const pages = paginated?.pages ?? []
   const page = pages[index]
+  const scrolls = flow || Boolean(page?.scroll)
+  // Giữ nguyên object: React 19 ghi lại innerHTML mỗi khi object đổi, kể cả khi chữ không đổi.
+  const html = useMemo(
+    () => ({ __html: (flow ? paginated?.pages.map((p) => p.html).join('') : paginated?.pages[index]?.html) ?? '' }),
+    [flow, paginated, flow ? 0 : index],
+  )
   const sectionCount = paginated?.sectionCount ?? (paginated?.sections.filter((s) => !s.intro).length || 0)
   const currentSection = paginated && page ? paginated.sections[page.section] : null
   const screenNum = page?.screen ?? 1
@@ -135,25 +174,42 @@ export default function LessonPresenter({
 
   const syncScroll = useCallback(() => {
     const el = stageRef.current
-    if (!page?.scroll || !el) {
+    if (!scrolls || !el) {
       setScrollState((prev) => (prev.up || prev.down ? { up: false, down: false } : prev))
       return
     }
     const up = el.scrollTop > 2
     const down = el.scrollTop + el.clientHeight < el.scrollHeight - 3
     setScrollState((prev) => (prev.up === up && prev.down === down ? prev : { up, down }))
-  }, [page?.scroll])
+  }, [scrolls])
 
   const saveProgress = useCallback(() => {
     if (!paginated || !page) return
-    anchorRef.current = { section: page.section, block: page.block }
-    const sec = paginated.sections[page.section]
+    let anchor: LessonAnchor = { section: page.section, block: page.block }
+    const el = stageRef.current
+    if (flow) {
+      if (!el) return
+      const blocks = flowBlocks(el)
+      const last = blocks.findLast((b) => b.heading)
+      // Cuộn hết bài thì chỗ đang xem là khối cuối, dù khối đó không lên tới mép trên.
+      const bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 3
+      const line = bottom && last && el.scrollTop + FLOW_TOP > last.top + 3 ? Infinity : el.scrollTop + FLOW_TOP
+      anchor = anchorAtLine(blocks, line)
+      const head = blocks.find((b) => b.heading && b.section === anchor.section)
+      setIndex(anchor.section)
+      if (head) setFlowPct(Math.round(Math.min(1, (el.scrollTop + el.clientHeight - head.top) / head.height) * 100))
+    } else if (page.scroll && el?.scrollTop) {
+      // Màn có khối quá cao phải cuộn: nhớ cả chỗ đang đọc trong khối để đổi kiểu không bị lùi lại.
+      const at = anchorAtLine(flowBlocks(el, page.section), el.scrollTop)
+      if (at.offset !== undefined) anchor = at
+    }
+    anchorRef.current = anchor
+    const sec = paginated.sections[anchor.section]
     writeLessonProgress(
       lessonId,
       {
-        section: page.section,
-        block: page.block,
-        sectionNumber: sec?.intro ? 0 : (sec?.number ?? page.section + 1),
+        ...anchor,
+        sectionNumber: sec?.intro ? 0 : (sec?.number ?? anchor.section + 1),
         sectionTotal: sectionCount,
         isIntro: Boolean(sec?.intro),
         screen: page.screen ?? 1,
@@ -161,7 +217,7 @@ export default function LessonPresenter({
       },
       userId,
     )
-  }, [paginated, page, lessonId, sectionCount, userId])
+  }, [paginated, page, flow, lessonId, sectionCount, userId])
 
   // Mở dialog ở Top Layer ngay sau khi gắn DOM để vùng đo có kích thước thật.
   useLayoutEffect(() => {
@@ -199,7 +255,7 @@ export default function LessonPresenter({
     const controller = new AbortController()
     setPaginating(true)
     setPaginateError('')
-    paginateLesson(lesson.content_md, rootRef.current, controller.signal)
+    paginateLesson(lesson.content_md, rootRef.current, controller.signal, flow)
       .then((result) => {
         if (controller.signal.aborted) return
         setPaginated(result)
@@ -214,7 +270,7 @@ export default function LessonPresenter({
     return () => {
       controller.abort()
     }
-  }, [lesson, hasText, fontStep, viewport, theme, paginateAttempt])
+  }, [lesson, hasText, flow, fontStep, viewport, theme, paginateAttempt])
 
   useEffect(() => {
     const onResize = () => setViewport((x) => x + 1)
@@ -235,15 +291,40 @@ export default function LessonPresenter({
     }
   }, [handleExit])
 
+  // Kiểu Kéo xuống: về chỗ đang xem sau khi dựng lại bài (mở bài, đổi kiểu, đổi cỡ chữ, xoay máy).
   useLayoutEffect(() => {
+    const el = stageRef.current
+    if (!flow || !ready || !el) return
+    const anchor = anchorRef.current
+    const restore = () => {
+      el.scrollTop = lineOfAnchor(flowBlocks(el), anchor) - FLOW_TOP
+      saveProgress()
+      syncScroll()
+      return el.scrollTop
+    }
+    const top = restore()
+    // Ảnh vừa gắn chưa có chiều cao: ảnh xong thì căn lại, trừ khi người dùng đã cuộn.
+    let stale = false
+    void Promise.allSettled([...el.querySelectorAll('img')].map((img) => img.decode())).then(() => {
+      if (!stale && el.scrollTop === top) restore()
+    })
+    return () => {
+      stale = true
+    }
+  }, [flow, ready, paginated])
+
+  useLayoutEffect(() => {
+    if (flow) return
     if (!ready || !page || !stageRef.current) {
       syncScroll()
       return
     }
-    stageRef.current.scrollTop = 0
+    const anchor = anchorRef.current
+    stageRef.current.scrollTop =
+      page.scroll && anchor.offset ? lineOfAnchor(flowBlocks(stageRef.current, page.section), anchor) : 0
     saveProgress()
     syncScroll()
-  }, [ready, paginated, index, page, saveProgress, syncScroll])
+  }, [flow, ready, paginated, index, page, saveProgress, syncScroll])
 
   useEffect(() => {
     if (ready && !toc && !image) {
@@ -257,6 +338,15 @@ export default function LessonPresenter({
       const clamped = Math.max(0, Math.min(pages.length - 1, nextIndex))
       const target = pages[clamped]
       if (!target) return
+      if (flow) {
+        glideRef.current.at = -Infinity
+        const el = stageRef.current
+        if (!el) return
+        el.scrollTop = lineOfAnchor(flowBlocks(el), { section: clamped, block: 0 }) - FLOW_TOP
+        saveProgress()
+        syncScroll()
+        return
+      }
       anchorRef.current = { section: target.section, block: target.block }
       setIndex(clamped)
       if (clamped === index && stageRef.current) {
@@ -265,7 +355,7 @@ export default function LessonPresenter({
         syncScroll()
       }
     },
-    [isBusy, pages, index, saveProgress, syncScroll],
+    [isBusy, pages, index, flow, saveProgress, syncScroll],
   )
 
   const jumpSection = useCallback(
@@ -278,14 +368,27 @@ export default function LessonPresenter({
     [paginated, page, isBusy, go],
   )
 
+  // Cuộn mượt cộng dồn: bấm nhanh nhiều lần vẫn đi đủ số lần bấm.
+  const glide = useCallback((delta: number) => {
+    const el = stageRef.current
+    if (!el) return
+    const now = performance.now()
+    const from = now - glideRef.current.at < 400 ? glideRef.current.top : el.scrollTop
+    const top = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, from + delta))
+    glideRef.current = { top, at: now }
+    el.scrollTo({ top, behavior: reducedMotion() ? 'instant' : 'smooth' })
+  }, [])
+
   const advance = useCallback(
     (back = false) => {
       if (!page || isBusy) return
       const el = stageRef.current
-      if (page.scroll && el) {
+      if (scrolls && el) {
         const more = back ? el.scrollTop > 2 : el.scrollTop + el.clientHeight < el.scrollHeight - 3
         if (more) {
-          el.scrollBy({ top: (back ? -1 : 1) * el.clientHeight * 0.82, behavior: 'instant' })
+          const step = (back ? -1 : 1) * el.clientHeight * 0.82
+          if (flow) glide(step)
+          else el.scrollBy({ top: step, behavior: 'instant' })
           saveProgress()
           syncScroll()
           return
@@ -294,8 +397,22 @@ export default function LessonPresenter({
       const next = stepPageIndex(index, pages.length, back ? -1 : 1)
       if (next !== index) go(next)
     },
-    [page, isBusy, index, pages.length, go, saveProgress, syncScroll],
+    [page, isBusy, index, pages.length, flow, scrolls, glide, go, saveProgress, syncScroll],
   )
+
+  function changeMode(next: PresenterMode) {
+    if (next === mode) return
+    saveProgress()
+    const el = stageRef.current
+    if (flow && el) {
+      // Khối trên cùng chỉ còn ló vài dòng thì sang màn của khối ngay dưới, là khối đang đọc.
+      const at = anchorAtLine(flowBlocks(el), el.scrollTop + el.clientHeight * 0.2)
+      if (at.section === anchorRef.current.section && at.block > anchorRef.current.block) anchorRef.current = at
+    }
+    writePresenterMode(next)
+    setPaginating(true)
+    setMode(next)
+  }
 
   const toggleFullscreen = useCallback(async () => {
     try {
@@ -389,7 +506,14 @@ export default function LessonPresenter({
         }
         return
       }
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      if (flow && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'End'].includes(e.key)) {
+        e.preventDefault()
+        const el = stageRef.current
+        if (e.key === 'ArrowRight') jumpSection(1)
+        else if (e.key === 'ArrowLeft') go(index - 1)
+        else if (e.key === 'End') el?.scrollTo({ top: el.scrollHeight, behavior: 'instant' })
+        else glide(e.key === 'ArrowDown' ? 90 : -90)
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault()
         advance(false)
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -420,7 +544,7 @@ export default function LessonPresenter({
     }
     document.addEventListener('keydown', handler, true)
     return () => document.removeEventListener('keydown', handler, true)
-  }, [ready, pages.length, advance, jumpSection, go, toggleToc, toggleFullscreen, handleEscapeLayer])
+  }, [ready, flow, index, pages.length, advance, glide, jumpSection, go, toggleToc, toggleFullscreen, handleEscapeLayer])
 
   function handleImageClick(e: MouseEvent<HTMLElement>) {
     const button = (e.target as HTMLElement | null)?.closest<HTMLElement>('.figure-preview')
@@ -437,7 +561,7 @@ export default function LessonPresenter({
   function handleContinue() {
     if (!ready) return
     const el = stageRef.current
-    if (page?.scroll && el && el.scrollTop + el.clientHeight < el.scrollHeight - 3) {
+    if ((flow ? index === pages.length - 1 : page?.scroll) && el && el.scrollTop + el.clientHeight < el.scrollHeight - 3) {
       advance(false)
       return
     }
@@ -481,7 +605,7 @@ export default function LessonPresenter({
         data-index={index}
         style={{ '--lp-font-step': String(FONT_STEPS[fontStep]) } as CSSProperties}
       >
-        <div className="lp-stage">
+        <div className={`lp-stage${flow ? ' lp-stage-flow' : ''}`}>
           {fetching ? (
             <div className="lp-loading" role="status">Đang tải bài giảng…</div>
           ) : fetchError ? (
@@ -539,16 +663,16 @@ export default function LessonPresenter({
                 ref={stageRef}
                 tabIndex={-1}
                 aria-label="Nội dung chiếu"
-                className={`lp-page-content${page?.scroll ? ' lp-intentional-scroll' : ''}`}
-                data-scroll={Boolean(page?.scroll)}
+                className={`lp-page-content${flow ? ' lp-flow' : ''}${scrolls ? ' lp-intentional-scroll' : ''}`}
+                data-scroll={scrolls}
                 onScroll={() => {
                   saveProgress()
                   syncScroll()
                 }}
                 onClick={handleImageClick}
-                dangerouslySetInnerHTML={{ __html: page?.html || '' }}
+                dangerouslySetInnerHTML={html}
               />
-              {page?.scroll && scrollState.down && (
+              {!flow && page?.scroll && scrollState.down && (
                 <span className="lp-more-indicator">còn nữa ↓</span>
               )}
             </>
@@ -561,7 +685,7 @@ export default function LessonPresenter({
               let pct = 0
               if (page) {
                 if (s.id < page.section) pct = 100
-                else if (s.id === page.section) pct = (screenNum / screenTotal) * 100
+                else if (s.id === page.section) pct = flow ? flowPct : (screenNum / screenTotal) * 100
               }
               return (
                 <div key={s.id} className="lp-progress-segment">
@@ -580,9 +704,9 @@ export default function LessonPresenter({
           <div className="lp-control-nav">
             <button
               type="button"
-              aria-label="Màn trước"
+              aria-label={flow ? 'Mục trước' : 'Màn trước'}
               disabled={!ready || (!index && !scrollState.up)}
-              onClick={() => advance(true)}
+              onClick={() => (flow ? go(index - 1) : advance(true))}
             >
               ←
             </button>
@@ -618,6 +742,14 @@ export default function LessonPresenter({
           </div>
 
           <div className="lp-control-tools">
+            <div className="lp-mode" role="group" aria-label="Kiểu xem">
+              <button type="button" aria-pressed={!flow} disabled={!ready} onClick={() => changeMode('man')}>
+                Từng màn
+              </button>
+              <button type="button" aria-pressed={flow} disabled={!ready} onClick={() => changeMode('cuon')}>
+                Kéo xuống
+              </button>
+            </div>
             <div className="lp-font-controls">
               <button
                 type="button"
@@ -706,13 +838,13 @@ export default function LessonPresenter({
                           </small>
                         )}
                       </span>
-                      <small className="lp-toc-screen-count">{s.screens} màn</small>
+                      {!flow && <small className="lp-toc-screen-count">{s.screens} màn</small>}
                     </button>
                   )
                 })}
               </div>
               <p className="lp-toc-hints">
-                ← → đổi màn · ↑ ↓ đổi mục · Space đọc tiếp
+                {flow ? '← → đổi mục · ↑ ↓ cuộn · Space đọc tiếp' : '← → đổi màn · ↑ ↓ đổi mục · Space đọc tiếp'}
                 <br />
                 M danh sách mục · F toàn màn hình · Esc trở lại
               </p>

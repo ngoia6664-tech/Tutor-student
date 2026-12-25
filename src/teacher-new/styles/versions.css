@@ -15,6 +15,8 @@
 .rep-dialog.ver-compare { width: min(76rem, calc(100vw - 32px)); height: min(52rem, calc(100dvh - 32px)); overflow: hidden; background: var(--surface); border: 1px solid var(--border-strong); }
 .ver-compare-top { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 12px; font-weight: 700; }
 .ver-compare-top label { margin: 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ver-old { display: flex; white-space: nowrap; align-items: center; gap: 8px; margin: 0 0 12px; font-weight: 600; }
+.ver-old select { flex: 0 1 26rem; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; }
 .ver-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; border: 1px solid var(--border); border-radius: 10px; }
 .ver-row.is-changed { border-color: var(--warning-border); }
 .ver-row-tag { grid-column: 1 / -1; margin: 0; padding: 4px 14px; border-radius: 9px 9px 0 0; background: var(--warning-bg); color: var(--ink); font-size: 14px; font-weight: 700; }

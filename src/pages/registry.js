@@ -6,6 +6,7 @@ const loaders = {
   shared: {
     Help: () => import('./Help.jsx'),
     JoinGroup: () => import('./JoinGroup.jsx'),
+    Legal: () => import('./Legal.jsx'),
   },
   student: {
     StudentHome: () => import('./student/StudentHome.jsx'),

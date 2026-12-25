@@ -3,6 +3,7 @@ import { errMsg } from '../../lib/errors.js'
 import { defaultPublishAt } from '../../lib/exam.js'
 import { formatDateTime } from '../../lib/format.js'
 import { useFocusTrap } from '../../lib/useFocusTrap.js'
+import ModalBackdrop from './ModalBackdrop'
 import { parseMaxScores, type AssignKind, type AssignOptions, type QuestionMaxScores, type RecipientState, type TeacherData } from '../../lib/teacherData'
 import { checkExamPublish, checkExamSchedule, sameExamSchedule } from '../../lib/teacherData/assigning'
 import type { AssignResult } from '../../lib/teacherData/assigning'
@@ -278,7 +279,7 @@ export default function AssignLibraryDialog({ source, item, onClose, onSaved }: 
   }
 
   return (
-    <div className="modal-backdrop" onClick={close}>
+    <ModalBackdrop label={course ? 'Giao khóa' : 'Giao bài'} onClose={close} onClick={close}>
       <div className="modal-card modal-sm assign-library-dialog" role="dialog" aria-modal="true" aria-labelledby="assign-library-title" tabIndex={-1} ref={panel} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div className="row-gap">
@@ -479,6 +480,6 @@ export default function AssignLibraryDialog({ source, item, onClose, onSaved }: 
           </form>
         )}
       </div>
-    </div>
+    </ModalBackdrop>
   )
 }

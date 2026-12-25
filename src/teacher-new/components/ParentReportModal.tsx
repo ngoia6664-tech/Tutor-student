@@ -10,7 +10,7 @@ export default function ParentReportModal({
   report: ParentReportData | null
   onClose: () => void
 }) {
-  const [schoolName, setSchoolName] = useState('TRUNG TÂM STUDY WITH DUY ANH')
+  const [schoolName, setSchoolName] = useState('DANLORA')
   const [note, setNote] = useState('')
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export default function ParentReportModal({
 
         <div className="report-sheet printable-report">
           <div className="report-banner">
-            <img src="/images/panda-logo.webp" alt="" />
+            <img src="/app-icon.svg?v=4" alt="" />
             <div>
               <small>{schoolName}</small>
               <h3>PHIẾU BÁO ĐIỂM CÁ NHÂN</h3>

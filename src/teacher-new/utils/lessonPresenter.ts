@@ -5,10 +5,26 @@ export const DEFAULT_FONT_STEP = 1
 
 export const PRESENTER_PROGRESS_PREFIX = 'teacher-new:chieu:'
 export const PRESENTER_FONT_KEY = 'teacher-new:chieu:co-chu'
+export const PRESENTER_MODE_KEY = 'teacher-new:chieu:kieu-xem'
+
+/** Màn cỡ điện thoại, cùng ngưỡng với LessonView.jsx (bên đó không export). */
+export const PHONE = '(max-width: 600px), (max-height: 500px) and (pointer: coarse)'
+
+/** 'man': Từng màn, 'cuon': Kéo xuống. */
+export type PresenterMode = 'man' | 'cuon'
 
 export interface LessonAnchor {
   section: number
   block: number
+  /** Kiểu Kéo xuống: đã đọc qua bao nhiêu phần của khối (0 đến 1). */
+  offset?: number
+}
+
+/** Vị trí một khối trong vùng cuộn; tiêu đề mục là dòng có heading. */
+export interface FlowBlock extends LessonAnchor {
+  top: number
+  height: number
+  heading?: boolean
 }
 
 export interface LessonProgress extends LessonAnchor {
@@ -91,6 +107,7 @@ export function readLessonProgress(
     return {
       section,
       block,
+      offset: typeof rec.offset === 'number' && Number.isFinite(rec.offset) ? rec.offset : undefined,
       sectionNumber: typeof rec.sectionNumber === 'number' && Number.isFinite(rec.sectionNumber)
         ? Math.trunc(rec.sectionNumber)
         : undefined,
@@ -151,6 +168,54 @@ export function writePresenterFontStep(
   } catch {
     return false
   }
+}
+
+/** Kiểu xem đã chọn trên máy này; chưa chọn thì điện thoại kéo xuống, còn lại từng màn. */
+export function readPresenterMode(
+  phone: boolean,
+  storage: Pick<Storage, 'getItem'> | null = defaultStorage(),
+): PresenterMode {
+  try {
+    const saved = storage?.getItem(PRESENTER_MODE_KEY)
+    if (saved === 'man' || saved === 'cuon') return saved
+  } catch {
+    /* Không đọc được thì dùng mặc định. */
+  }
+  return phone ? 'cuon' : 'man'
+}
+
+export function writePresenterMode(
+  mode: PresenterMode,
+  storage: Pick<Storage, 'setItem'> | null = defaultStorage(),
+): void {
+  try {
+    storage?.setItem(PRESENTER_MODE_KEY, mode)
+  } catch {
+    /* Không lưu được thì chỉ đổi lần này. */
+  }
+}
+
+/** Kiểu Kéo xuống: khối đang nằm ở vạch đọc (mép trên vùng cuộn). */
+export function anchorAtLine(blocks: readonly FlowBlock[], line: number): LessonAnchor {
+  const at = blocks.findLast((b) => b.top <= line + 1) ?? blocks[0]
+  if (!at) return { section: 0, block: 0 }
+  if (at.heading) return { section: at.section, block: 0 }
+  return {
+    section: at.section,
+    block: at.block,
+    offset: at.height > 0 ? Math.max(0, Math.min(1, (line - at.top) / at.height)) : 0,
+  }
+}
+
+/** Ngược lại của anchorAtLine; vị trí không còn thì về khối gần nhất phía trước. */
+export function lineOfAnchor(blocks: readonly FlowBlock[], anchor: LessonAnchor): number {
+  const at = blocks.findLast(
+    (b) =>
+      b.section < anchor.section ||
+      (b.section === anchor.section && (b.heading || (b.block <= anchor.block && (b.block > 0 || anchor.offset !== undefined)))),
+  )
+  if (!at) return 0
+  return at.top + (at.section === anchor.section && at.block === anchor.block ? (anchor.offset ?? 0) * at.height : 0)
 }
 
 export function stripLeadingNumber(title: string): string {

@@ -241,13 +241,10 @@ function TeacherShellInner() {
               to="/teacher/overview"
               onClick={() => setMenu(false)}
             >
-              <img className="brand-logo" src="/images/panda-logo.webp" alt="Panda Logo" width="32" height="32" />
+              <img className="brand-logo" src="/app-icon.svg?v=4" alt="Danlora" width="32" height="32" />
               {!rail && (
                 <div className="brand-text-wrap">
-                  <small>Study with</small>
-                  <strong>
-                    Duy Anh <span className="leaf-badge" style={{ display: 'inline-flex', verticalAlign: 'middle', color: '#16a34a' }}>🌿</span>
-                  </strong>
+                  <strong>Danlora</strong>
                 </div>
               )}
             </Link>
@@ -348,7 +345,7 @@ function TeacherShellInner() {
           {!rail && (
             <div className="sidebar-term-badge td-side-foot">
               <strong>Học kỳ I · 2026–2027</strong>
-              <span>Study with Duy Anh</span>
+              <span>Danlora</span>
             </div>
           )}
         </aside>

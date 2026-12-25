@@ -4,6 +4,11 @@ import Icon from './Icon.jsx'
 import { PRESETS, performanceMode, prefersReducedMotion, resetSettings, updateSettings, useSettings } from '../lib/settings.js'
 import { useTheme } from '../lib/theme.js'
 import { useFocusTrap } from '../lib/useFocusTrap.js'
+import { useAsync } from '../lib/useAsync.js'
+import { GOOGLE_UNKNOWN, googleEmail, googleEnabled, linkGoogle, loginLink } from '../lib/googleAuth.js'
+import { useAuth } from '../contexts/AuthContext.jsx'
+import ErrorBox from './ErrorBox.jsx'
+import GoogleButton from './GoogleButton.jsx'
 
 // Bảng Cài đặt (tải lười từ Layout, mở bằng nút bánh răng): hiệu năng, không gian lớp học, hình ảnh, âm thanh. Lưu trên máy này (lib/settings.js).
 // Mở dạng bảng nổi, không chuyển trang → đang làm bài mở ra cũng không mất bài.
@@ -26,7 +31,8 @@ const NIGHT_WEATHER_OPTIONS = [
   { id: 'auto', label: '🕒 Theo giờ', desc: 'Đồng bộ giờ thực' },
 ]
 
-export default function SettingsPanel({ onClose }) {
+/** @param {{ onClose: () => void, googleError?: string | null }} props googleError: lỗi vừa mang về từ Google khi liên kết */
+export default function SettingsPanel({ onClose, googleError = null }) {
   const s = useSettings()
   const theme = useTheme()
   const isLight = theme === 'light'
@@ -46,6 +52,8 @@ export default function SettingsPanel({ onClose }) {
             <Icon name="close" />
           </button>
         </div>
+
+        <GoogleSection returnError={googleError} />
 
         <section className="settings-section">
           <h3>Hiệu năng</h3>
@@ -160,6 +168,32 @@ export default function SettingsPanel({ onClose }) {
       </div>
     </div>,
     document.body
+  )
+}
+
+// Liên kết Google vào tài khoản đang đăng nhập; ẩn khi máy chủ chưa bật Google
+function GoogleSection({ returnError }) {
+  const { user, profile } = useAuth()
+  const { data, error, reload } = useAsync(async () => {
+    const enabled = await googleEnabled()
+    return { enabled, email: enabled ? await googleEmail() : null }
+  }, [])
+  const [linkError, setLinkError] = useState(returnError)
+  if (!error && (!data || data.enabled === false)) return null
+  return (
+    <section className="settings-section">
+      <h3>Tài khoản Google</h3>
+      <ErrorBox message={error} onRetry={reload} />
+      {!data?.email && <ErrorBox message={linkError} />}
+      {data?.enabled === null && <p className="settings-note" role="status">{GOOGLE_UNKNOWN}</p>}
+      {data?.email && <p className="settings-note">Đã liên kết: {data.email}</p>}
+      {data?.enabled && !data.email && (
+        <>
+          <p className="settings-note">Đang dùng tài khoản: {[profile?.full_name, user?.email].filter(Boolean).join(', ')}</p>
+          <GoogleButton label="Liên kết Google" link={loginLink()} start={linkGoogle} onError={setLinkError} />
+        </>
+      )}
+    </section>
   )
 }
 

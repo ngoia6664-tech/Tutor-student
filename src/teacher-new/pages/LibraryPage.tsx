@@ -1,4 +1,4 @@
-import ToolSheet from '../components/ToolSheet'
+import ToolSheet, { useCompactLayout } from '../components/ToolSheet'
 import { Fragment, useState, useMemo, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import CustomSelect from '../components/CustomSelect'
@@ -23,6 +23,10 @@ import { buildTree, filterMaterials, materialsIn, nodePath, survivingSelection, 
 import { canPick, deleteManyText, groupByFolder, isMine, itemRef, placeOf, submittedCount, submittedText } from '../utils/khoTree'
 import { readLessonProgress, requestPresenterFullscreen, resumeLabel } from '../utils/lessonPresenter'
 import '../styles/kho-2412.css'
+import '../styles/kho-nho.css'
+
+/** Điện thoại và iPad dọc: danh sách gọn, bảng chọn, chi tiết có nút ghim đáy (kho-nho.css dùng cùng mốc) */
+const SMALL = '(max-width: 1024px)'
 
 function renderMaterialBadge(type: LibraryMaterial['type']) {
   if (type === 'Bài giảng') {
@@ -102,6 +106,7 @@ export default function LibraryPage({
   headerSlot?: HTMLElement | null
 }) {
   const { real, blockWrite } = useDataMode()
+  const small = useCompactLayout(SMALL)
   const [mockItems, setItems] = useState<LibraryMaterial[]>(materials)
   const items = real ? materials : mockItems
   const [scopeOpen, setScopeOpen] = useState(false)
@@ -184,7 +189,8 @@ export default function LibraryPage({
   const [jsonText, setJsonText] = useState('')
   const [assignModalItem, setAssignModalItem] = useState<LibraryMaterial | null>(null)
   const [assignCourseModalItem, setAssignCourseModalItem] = useState<Course | null>(null)
-  const [showCreateModal, setShowCreateModal] = useState(false)
+  // Màn nhỏ hỏi loại bài trước; 'form': đã chọn bài giảng, mở khung nhập của bản mẫu
+  const [showCreateModal, setShowCreateModal] = useState<boolean | 'form'>(false)
   const [createType, setCreateType] = useState<LibraryMaterial['type']>('Bài giảng')
   const [createTitle, setCreateTitle] = useState('')
   const [createCourseId, setCreateCourseId] = useState('course-phys-my')
@@ -438,7 +444,13 @@ export default function LibraryPage({
     })
   }
 
-  const khoActions: KhoActions = { source, staff, courses, chapters, open: setKhoDialog, run: runKho, onAssignCourse: setAssignCourseModalItem }
+  const khoActions: KhoActions = { source, staff, courses, chapters, open: setKhoDialog, run: runKho, onAssignCourse: setAssignCourseModalItem,
+    onNotify: (selection, title) => openNotify(title, materialsIn(items, courses, chapters, selection), 'courseId' in selection ? selection.courseId : undefined) }
+
+  /** Bài đang ẩn thì học sinh không thấy: không đưa vào danh sách Báo */
+  function openNotify(title: string, list: LibraryMaterial[], courseId?: string) {
+    setKhoDialog({ type: 'notify', title, items: list.filter((m) => !m.hidden && !m.hiddenInCourses?.includes(courseId!)) })
+  }
 
   function selectSource(value: typeof sourceFilter) {
     setSourceFilter(value)
@@ -480,6 +492,7 @@ export default function LibraryPage({
   function selectNode(selection: TreeSelection) {
     setTreeSelection(selection)
     setScopeOpen(false)
+    if (small) window.scrollTo(0, 0)
   }
 
   function renderNode(node: TreeNode, openByDefault = false) {
@@ -598,11 +611,14 @@ export default function LibraryPage({
   const selectedCourseId = treeSelection.type === 'course' ? treeSelection.courseId : null
   const selectedCourse = selectedCourseId && !isLooseCourse(selectedCourseId) ? courses.find((c) => c.id === selectedCourseId) : null
 
+  // Bài mới vào luôn chủ đề đang xem
+  const createChapterId = treeSelection.type === 'topic' ? treeSelection.chapterId : undefined
+
   // Thao tác tạo tài liệu mới
   function handleCreateSubmit() {
     if (blockWrite()) return setShowCreateModal(false)
     if (createType !== 'Bài giảng') return openEditor('assignment', '', {
-      exam: createType === 'Đề thi thử THPT', chapterId: treeSelection.type === 'topic' ? treeSelection.chapterId : undefined,
+      exam: createType === 'Đề thi thử THPT', chapterId: createChapterId,
     })
     if (!createTitle.trim()) {
       onToast('Vui lòng nhập tên tài liệu.')
@@ -662,6 +678,122 @@ export default function LibraryPage({
     ['Đề thi thử THPT', 'Đề kiểm tra'],
   ].map(([value, name]) => ({ value, name, count: filterMaterials(sourceItems, 'all', value).length }))
 
+  function openRow(m: LibraryMaterial) {
+    if (picking) {
+      if (canPick(m, staff)) togglePick(m.id)
+      return
+    }
+    setSelectedId(m.id)
+    setMutationError('')
+    setDrawerOpen(true)
+  }
+  const isSharedItem = (m: LibraryMaterial) => m.ownerId === null || m.source === 'Kho chung chuẩn hóa'
+  const pickBox = (m: LibraryMaterial) => <input type="checkbox" className="kho-pick" aria-label={`Chọn ${m.title}`} disabled={!canPick(m, staff)}
+    checked={canPick(m, staff) && picked.includes(m.id)} onChange={() => togglePick(m.id)} onClick={(e) => e.stopPropagation()} />
+
+  // Các mảnh của màn nhỏ
+  function kindLine(m: LibraryMaterial) {
+    const place = [m.subject !== 'Chưa rõ môn' && m.subject, m.grade !== 'Chưa rõ lớp' && m.grade.replace(/^Lớp /, '')].filter(Boolean).join(' ')
+    const scale = getMaterialScale(m, real).text
+    return <>
+      <b className={m.type === 'Đề thi thử THPT' ? 'is-exam' : ''}>{m.type === 'Bài giảng' ? 'Bài giảng' : m.type === 'Đề thi thử THPT' ? 'Đề thi' : 'Bài tập'}</b>
+      {[place, scale !== '—' && scale].filter(Boolean).map((text) => ` · ${text}`)}
+    </>
+  }
+  const tagsOf = (m: LibraryMaterial) => [m.hasNewerVersion && 'Có bản mới', m.hasOlderRecipients && 'Có em còn dùng bản cũ',
+    m.hidden && 'Ẩn với học sinh', hiddenHere(m) && 'Đang ẩn trong khóa này'].filter((t): t is string => Boolean(t))
+    .map((t) => <span key={t} className="kho-tag">{t}</span>)
+  const placesOf = (m: LibraryMaterial) => [...new Set([m.section || m.chapter, m.topic].filter(Boolean))]
+  const renderSmallRow = (m: LibraryMaterial) => (
+    <div key={m.id} data-material-id={m.id} className={`kho-row ${picking && !canPick(m, staff) ? 'is-unpickable' : ''}`}>
+      {picking && <label className="kho-row-tick">{pickBox(m)}</label>}
+      <button type="button" className="kho-row-open" onClick={() => openRow(m)}>
+        <strong>{m.title}</strong>
+        <span>{kindLine(m)}{!isSharedItem(m) && ' · Của\u00a0tôi'}</span>
+        <span className="kho-row-path">{placesOf(m).join(' › ')}</span>
+        {tagsOf(m)}
+      </button>
+      <span className="kho-row-date">{m.updatedAt}</span>
+      {!picking && <button type="button" className="btn-primary" aria-label={`Giao ${m.title}`} onClick={() => setAssignModalItem(m)}>Giao</button>}
+    </div>
+  )
+  const scopePath = treePath(tree, selectedKey)
+
+  // Các mảnh dùng ở cả hai cỡ màn, chỉ khác chỗ đặt
+  const addMenu = staff.role === 'teacher' && (
+    <KhoMenu className="btn-secondary btn-xs kho-add" label="Thêm vào Kho" items={[
+      { label: 'Khóa', icon: 'library', onSelect: () => setKhoDialog({ type: 'course', place: placeOf(treeSelection, courses, chapters, staff) }) },
+      { label: 'Chủ đề', icon: 'plus', onSelect: () => setKhoDialog({ type: 'chapter', place: placeOf(treeSelection, courses, chapters, staff) }) },
+      { label: 'Nhập mục lục', icon: 'fileDoc', onSelect: () => setKhoDialog({ type: 'outline', place: placeOf(treeSelection, courses, chapters, staff) }) },
+    ]}><Icon name="plus" size={13} /> {small ? 'Thêm khóa, chủ đề, mục lục' : <>Thêm <Icon name="chevronDown" size={12} /></>}</KhoMenu>
+  )
+  const orphanNode = (
+    <div className="tree-node-group kho-tree-sep">
+      <button
+        type="button"
+        className={`tree-btn ${treeSelection.type === 'orphan' ? 'is-on' : ''} ${treeCollapsed ? 'is-rail-item' : ''}`}
+        aria-pressed={treeSelection.type === 'orphan'}
+        onClick={() => selectNode({ type: 'orphan' })}
+        title={`Chưa xếp chủ đề (${countOf({ type: 'orphan' })})`}
+        aria-label={treeCollapsed ? `Chưa xếp chủ đề (${countOf({ type: 'orphan' })})` : undefined}
+      >
+        <span className="row-gap" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+          <span className="folder-badge is-warn">
+            <Icon name="alertCircle" size={13} />
+          </span>
+          {!treeCollapsed && <span className="tree-label-text">Chưa xếp chủ đề</span>}
+        </span>
+        {!treeCollapsed && <span className="pill is-warn">{countOf({ type: 'orphan' })}</span>}
+      </button>
+    </div>
+  )
+  const pickButton = staff.role === 'teacher' && (
+    <button type="button" className={`btn-secondary btn-sm ${picking ? 'is-active' : ''}`} aria-pressed={picking}
+      onClick={() => { setPicking(!picking); setPicked([]) }}>{picking ? 'Thôi chọn' : small ? 'Chọn' : 'Chọn nhiều'}</button>
+  )
+  const createButton = (
+    <button type="button" className="btn-primary btn-sm" onClick={() => setShowCreateModal(true)}
+      title="Tạo bài giảng, bài tập mới hoặc tải lên tài liệu">
+      <Icon name="plus" size={14} /> {real && !small ? 'Soạn mới' : 'Tạo bài'}
+    </button>
+  )
+  const assignButton = activeItem && (
+    <button
+      type="button"
+      className="btn-primary btn-sm"
+      onClick={() => {
+        setDrawerOpen(false)
+        setAssignModalItem(activeItem)
+      }}
+    >
+      <Icon name="send" size={14} /> Giao bài
+    </button>
+  )
+  const presentButton = activeItem && (
+    <button
+      type="button"
+      className="btn-primary btn-sm lib-present-btn"
+      aria-haspopup="dialog"
+      onClick={(e) => startPresenting(activeItem.id, activeItem.title, e.currentTarget, false)}
+    >
+      <span className="lib-present-btn-main">
+        <Icon name="present" size={14} /> Chiếu
+      </span>
+      {activeResumeLabel && <small className="lib-present-resume">{activeResumeLabel}</small>}
+    </button>
+  )
+  const readButton = activeItem && (
+    <button
+      type="button"
+      className="btn-secondary btn-sm"
+      aria-haspopup="dialog"
+      autoFocus={!small}
+      onClick={() => setReadItem({ id: activeItem.id, kind: materialKind(activeItem) })}
+    >
+      <Icon name="eye" size={14} /> Xem nội dung
+    </button>
+  )
+
   return (
     <div className="page-block library-viewport">
       {/* Tiêu đề + lọc loại nằm trên thanh đầu trang (App chừa .library-header-slot) */}
@@ -669,7 +801,7 @@ export default function LibraryPage({
         <>
           <h1 className="library-header-title">Kho tài liệu</h1>
           {/* Đủ chỗ: bốn nút một hàng; hẹp: một ô chọn. CSS (.kho-type) chỉ cho một trong hai hiện. */}
-          <div className="kho-type">
+          {!small && <div className="kho-type">
             <div className="subtabs-row lib-subtabs">
               {typeOptions.map(({ value, name, count }) => (
                 <button
@@ -688,14 +820,14 @@ export default function LibraryPage({
               onChange={setTypeFilter}
               options={typeOptions.map(({ value, name, count }) => ({ value, label: `${name} (${count})` }))}
             />
-          </div>
+          </div>}
         </>,
         headerSlot,
       )}
       {versionUpdatesUnavailable && <LoadRetry label="Bản mới" onRetry={onRetry} />}
 
       {/* 3 CỘT KHO TÀI LIỆU */}
-      <button
+      {!small && <button
         type="button"
         className="btn-secondary compact-only library-scope-trigger"
         onClick={() => {
@@ -704,29 +836,23 @@ export default function LibraryPage({
         }}
       >
         ☰ Danh mục: {breadcrumbText}
-      </button>
+      </button>}
 
       <div className={`library-3col ${treeCollapsed ? 'is-tree-collapsed' : ''}`}>
         {/* CỘT 1: CÂY KHÓA › CHƯƠNG › CHỦ ĐỀ & CHƯA XẾP CHỦ ĐỀ */}
         <ToolSheet
           open={scopeOpen}
           onClose={() => setScopeOpen(false)}
-          title="Cây Khóa học & Chủ đề"
+          title={small ? 'Chọn khóa, chủ đề' : 'Cây Khóa học & Chủ đề'}
           desktopClassName="library-tree-host"
         >
           <aside className={`panel tree-col ${treeCollapsed ? 'is-collapsed' : ''}`}>
-            <div className="panel-head lib-tree-head">
+            {!small && <div className="panel-head lib-tree-head">
               <div className="row-gap" style={{ gap: '6px', minWidth: 0, overflow: 'hidden' }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 3v12a4 4 0 0 0 4 4h2M4 7h6M14 5h6M14 9h6M14 17h6M14 21h6" /></svg>
                 {!treeCollapsed && <h3>Cây danh mục</h3>}
               </div>
-              {!treeCollapsed && staff.role === 'teacher' && (
-                <KhoMenu className="btn-secondary btn-xs kho-add" label="Thêm vào Kho" items={[
-                  { label: 'Khóa', icon: 'library', onSelect: () => setKhoDialog({ type: 'course', place: placeOf(treeSelection, courses, chapters, staff) }) },
-                  { label: 'Chủ đề', icon: 'plus', onSelect: () => setKhoDialog({ type: 'chapter', place: placeOf(treeSelection, courses, chapters, staff) }) },
-                  { label: 'Nhập mục lục', icon: 'fileDoc', onSelect: () => setKhoDialog({ type: 'outline', place: placeOf(treeSelection, courses, chapters, staff) }) },
-                ]}><Icon name="plus" size={13} /> Thêm <Icon name="chevronDown" size={12} /></KhoMenu>
-              )}
+              {!treeCollapsed && addMenu}
               <button
                 type="button"
                 className="icon-btn icon-btn-xs tree-collapse-toggle"
@@ -736,7 +862,7 @@ export default function LibraryPage({
               >
                 <Icon name={treeCollapsed ? 'panelLeftOpen' : 'panelLeftClose'} size={16} />
               </button>
-            </div>
+            </div>}
 
             {/* BỘ LỌC NGUỒN TRÊN ĐỈNH CÂY */}
             {!treeCollapsed && (
@@ -793,67 +919,57 @@ export default function LibraryPage({
               </div>
 
               {/* Lớp › Môn › Khóa › Chương › Chủ đề: tên lọc danh sách, mũi tên mở nhánh */}
+              {small && orphanNode}
               {tree.map((node, i) => renderNode(node, i === 0))}
 
-              {/* NODE ĐẶC BIỆT: CHƯA XẾP CHỦ ĐỀ */}
-              <div className="tree-node-group kho-tree-sep">
-                <button
-                  type="button"
-                  className={`tree-btn ${treeSelection.type === 'orphan' ? 'is-on' : ''} ${treeCollapsed ? 'is-rail-item' : ''}`}
-                  aria-pressed={treeSelection.type === 'orphan'}
-                  onClick={() => selectNode({ type: 'orphan' })}
-                  title={`Chưa xếp chủ đề (${countOf({ type: 'orphan' })})`}
-                  aria-label={treeCollapsed ? `Chưa xếp chủ đề (${countOf({ type: 'orphan' })})` : undefined}
-                >
-                  <span className="row-gap" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
-                    <span className="folder-badge is-warn">
-                      <Icon name="alertCircle" size={13} />
-                    </span>
-                    {!treeCollapsed && <span className="tree-label-text">Chưa xếp chủ đề</span>}
-                  </span>
-                  {!treeCollapsed && <span className="pill is-warn">{countOf({ type: 'orphan' })}</span>}
-                </button>
-              </div>
+              {!small && orphanNode}
             </div>
+            {small && addMenu}
           </aside>
         </ToolSheet>
 
         {/* CỘT 2: DANH SÁCH TÀI LIỆU Ở GIỮA */}
         <section className="panel library-mid-col">
-          <div className="panel-head lib-mid-head">
+          <div className={small ? 'kho-tools' : 'panel-head lib-mid-head'}>
             <div className="search-box lib-search-box">
               <Icon name="search" size={15} />
               <input
-                placeholder="Tìm theo tên bài, chương, chủ đề"
+                placeholder={small ? 'Tìm bài, chủ đề' : 'Tìm theo tên bài, chương, chủ đề'}
                 aria-label="Tìm theo tên bài, chương, chủ đề"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
 
-            {staff.role === 'teacher' && (
-              <button type="button" className={`btn-secondary btn-sm ${picking ? 'is-active' : ''}`} aria-pressed={picking}
-                onClick={() => { setPicking(!picking); setPicked([]) }}>{picking ? 'Thôi chọn' : 'Chọn nhiều'}</button>
-            )}
-            {/* 1 nút duy nhất Tạo bài / Đẩy lên theo đúng thiết kế */}
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              onClick={() => setShowCreateModal(true)}
-              title="Tạo bài giảng, bài tập mới hoặc tải lên tài liệu"
-            >
-              <Icon name="plus" size={14} /> {real ? 'Soạn mới' : 'Tạo bài'}
-            </button>
+            {small ? <>
+              {createButton}
+              <button type="button" className="kho-scope" aria-haspopup="dialog" onClick={() => { setTreeCollapsed(false); setScopeOpen(true) }}>
+                <span>
+                  {scopePath?.[scopePath.length - 1] ?? breadcrumbText}
+                  {sourceFilter !== 'all' && <small> · {sourceFilter === 'shared' ? 'Kho chung' : 'Kho của tôi'}</small>}
+                  {scopePath && scopePath.length > 1 && <small className="kho-scope-path">{scopePath.slice(0, -1).join(' › ')}</small>}
+                </span>
+                <Icon name="chevronDown" size={18} />
+              </button>
+              {pickButton}
+              <div className="kho-seg" role="group" aria-label="Loại tài liệu">
+                {typeOptions.map(({ value, name, count }) => (
+                  <button key={value} type="button" aria-pressed={typeFilter === value} onClick={() => setTypeFilter(value)}>
+                    {name === 'Đề kiểm tra' ? 'Đề thi' : name} {count}
+                  </button>
+                ))}
+              </div>
+            </> : <>{pickButton}{createButton}</>}
           </div>
-          <div className="kho-path">
-            <strong>{breadcrumbText}{treeSelection.type !== 'imported' && ` (${filtered.length})`}</strong>
+          {(!small || treeSelection.type === 'imported' || selectedCourse) && <div className="kho-path">
+            <strong>{small && selectedCourse ? 'Cả khóa này' : <>{breadcrumbText}{treeSelection.type !== 'imported' && ` (${filtered.length})`}</>}</strong>
             {treeSelection.type === 'imported' && (
               <button type="button" className="btn-secondary btn-xs" onClick={() => setTreeSelection({ type: 'all' })}>Xem cả Kho</button>
             )}
             {selectedCourse && (
               <button type="button" className="btn-primary btn-xs" onClick={() => setAssignCourseModalItem(selectedCourse)}>Giao khóa</button>
             )}
-          </div>
+          </div>}
           {picking && (
             <label className="kho-pick-all">
               <input type="checkbox" disabled={!pickable.length} checked={pickable.length > 0 && pickedItems.length === pickable.length}
@@ -862,7 +978,7 @@ export default function LibraryPage({
                   setPicked((prev) => e.target.checked ? [...new Set([...prev, ...ids])] : prev.filter((id) => !ids.includes(id)))
                 }} />
               Chọn tất cả ({pickable.length} bài của bạn)
-              {pickable.length < filtered.length && <span className="muted">· {filtered.length - pickable.length} bài Kho chung chỉ xem và giao được</span>}
+              {pickable.length < filtered.length && <span className="muted">· {filtered.length - pickable.length} bài Kho chung {small ? 'không chọn được' : 'chỉ xem và giao được'}</span>}
             </label>
           )}
           {folderState?.failed && <LoadRetry label="Thư mục" onRetry={() => setFoldersRevision((n) => n + 1)} />}
@@ -870,7 +986,21 @@ export default function LibraryPage({
           {!drawerOpen && mutationError && <p role="alert">{mutationError}</p>}
 
           {/* BẢNG TÀI LIỆU (Bảng 4 cột tinh gọn theo Grill-me: Quy mô & Nguồn nằm ở dòng phụ, vừa khít 100% không gian) */}
-          <div ref={tableScrollRef} className="library-table-scroll">
+          {small ? (
+            <div ref={tableScrollRef} className="kho-list">
+              {filtered.length === 0 && (!folders.length || searching)
+                ? <p className="muted">Chưa có tài liệu nào khớp bộ lọc trong danh mục này.</p>
+                : groups.map(({ folder, items: inGroup }) => <Fragment key={folder?.id ?? 'chua-xep'}>
+                  {folders.length > 0 && (
+                    <div className="kho-list-folder">
+                      <strong>{folder?.name ?? 'Chưa xếp thư mục'} ({inGroup.length})</strong>
+                      {folder && topicMine && <KhoFolderMenu folder={folder} chapterId={topicId!} {...khoActions} />}
+                    </div>
+                  )}
+                  {inGroup.map(renderSmallRow)}
+                </Fragment>)}
+            </div>
+          ) : <div ref={tableScrollRef} className="library-table-scroll">
             <table className="clean-table lib-table">
               <thead>
                 <tr>
@@ -897,7 +1027,7 @@ export default function LibraryPage({
                   )}
                   {inGroup.map((m) => {
                     const scaleInfo = getMaterialScale(m, real)
-                    const isShared = m.ownerId === null || m.source === 'Kho chung chuẩn hóa'
+                    const isShared = isSharedItem(m)
                     const courseTitle = courses.find((c) => c.id === m.courseId && !isLooseCourse(c.id))?.title
                     const where = [m.grade, m.subject !== 'Chưa rõ môn' && m.subject, courseTitle,
                       m.section || m.chapter, m.section && m.topic].filter(Boolean).join(' › ')
@@ -908,22 +1038,13 @@ export default function LibraryPage({
                         data-material-id={m.id}
                         className={`lib-item-row ${picking && !canPickRow ? 'is-unpickable' : ''}`}
                         style={{ cursor: 'pointer' }}
-                        onClick={() => {
-                          if (picking) {
-                            if (canPickRow) togglePick(m.id)
-                            return
-                          }
-                          setSelectedId(m.id)
-                          setMutationError('')
-                          setDrawerOpen(true)
-                        }}
+                        onClick={() => openRow(m)}
                         title={!picking ? 'Bấm để xem chi tiết học liệu' : canPickRow ? undefined : 'Bài Kho chung chỉ xem và giao được'}
                       >
                         {/* 1. Tên, Phiên bản & Dòng phụ (Vị trí • Quy mô • Nguồn) */}
                         <td>
                           <div className="row-gap" style={{ flexWrap: 'nowrap', gap: '8px' }}>
-                            {picking && <input type="checkbox" className="kho-pick" aria-label={`Chọn ${m.title}`} disabled={!canPickRow}
-                              checked={canPickRow && picked.includes(m.id)} onChange={() => togglePick(m.id)} onClick={(e) => e.stopPropagation()} />}
+                            {picking && pickBox(m)}
                             {renderMaterialBadge(m.type)}
                             <div className="lib-item-title-wrap" style={{ minWidth: 0 }}>
                               <div className="row-gap" style={{ gap: '6px', flexWrap: 'nowrap', alignItems: 'center' }}>
@@ -1007,7 +1128,7 @@ export default function LibraryPage({
                 )}
               </tbody>
             </table>
-          </div>
+          </div>}
           {picking && pickedItems.length > 0 && (
             <div className="kho-pick-bar" role="region" aria-label="Bài đã chọn">
               <strong>Đã chọn {pickedItems.length}</strong>
@@ -1030,6 +1151,26 @@ export default function LibraryPage({
               className="panel preview-col lib-preview-col lib-preview-drawer"
               onClick={(e) => e.stopPropagation()}
             >
+              {small ? <>
+                <div className="kho-detail-head">
+                  <button type="button" className="icon-btn" aria-label="Quay lại danh sách" autoFocus onClick={() => setDrawerOpen(false)}>
+                    <Icon name="chevronLeft" size={20} />
+                  </button>
+                  <h2>Chi tiết</h2>
+                </div>
+                <div className="kho-info">
+                  <p>{kindLine(activeItem)}</p>
+                  <h3>{activeItem.title}</h3>
+                  {tagsOf(activeItem)}
+                  {activeItem.summary && <p>{activeItem.summary}</p>}
+                  <dl>
+                    <div><dt>Nằm ở</dt>{[courses.find((c) => c.id === activeItem.courseId && !isLooseCourse(c.id))?.title, ...placesOf(activeItem)]
+                      .filter(Boolean).map((text) => <dd key={text}>{text}</dd>)}</div>
+                    <div><dt>Nguồn</dt><dd>{isSharedItem(activeItem) ? 'Kho chung, quản trị viên quản lý' : 'Kho của tôi'}</dd></div>
+                    <div><dt>Phiên bản</dt><dd>Bản {activeItem.version || 1}{activeItem.updatedAt && ` · ${real ? 'ngày tạo' : 'cập nhật'} ${activeItem.updatedAt}`}</dd></div>
+                  </dl>
+                </div>
+              </> : <>
               <div className="lib-drawer-header">
                 <div className="row-gap" style={{ gap: '6px', alignItems: 'center' }}>
                   <Icon name="library" size={16} />
@@ -1112,18 +1253,11 @@ export default function LibraryPage({
                 </div>
               </div>
 
+              </>}
+
               {/* NÚT THAO TÁC CỘT 3 */}
               <div className="lib-drawer-actions">
-                <button
-                  type="button"
-                  className="btn-primary btn-sm"
-                  onClick={() => {
-                    setDrawerOpen(false)
-                    setAssignModalItem(activeItem)
-                  }}
-                >
-                  <Icon name="send" size={14} /> Giao bài
-                </button>
+                {!small && assignButton}
 
                 {activeItem.type !== 'Bài giảng' && onTrackAssignment && (
                   <button type="button" className="btn-secondary btn-sm" onClick={() => {
@@ -1132,40 +1266,9 @@ export default function LibraryPage({
                   }}>Danh sách học sinh</button>
                 )}
 
-                {activeItem.type === 'Bài giảng' ? (
-                  <div className="lib-lesson-view-actions">
-                    <button
-                      type="button"
-                      className="btn-primary btn-sm lib-present-btn"
-                      aria-haspopup="dialog"
-                      onClick={(e) => startPresenting(activeItem.id, activeItem.title, e.currentTarget, false)}
-                    >
-                      <span className="lib-present-btn-main">
-                        <Icon name="present" size={14} /> Chiếu
-                      </span>
-                      {activeResumeLabel && <small className="lib-present-resume">{activeResumeLabel}</small>}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      aria-haspopup="dialog"
-                      autoFocus
-                      onClick={() => setReadItem({ id: activeItem.id, kind: materialKind(activeItem) })}
-                    >
-                      <Icon name="eye" size={14} /> Xem nội dung
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    aria-haspopup="dialog"
-                    autoFocus
-                    onClick={() => setReadItem({ id: activeItem.id, kind: materialKind(activeItem) })}
-                  >
-                    <Icon name="eye" size={14} /> Xem nội dung
-                  </button>
-                )}
+                {activeItem.type === 'Bài giảng'
+                  ? small ? readButton : <div className="lib-lesson-view-actions">{presentButton}{readButton}</div>
+                  : !small && readButton}
 
                 {/* Nếu là Kho chung: cho phép nhân bản về Kho của tôi */}
                 {activeItem.type !== 'Bài giảng' && !activeItem.hasNewerVersion && (
@@ -1195,7 +1298,14 @@ export default function LibraryPage({
                   </button>
                 )}
 
-                {real && <LibraryItemActions item={activeItem} staff={staff} busy={mutationBusy}
+                {myCourse && !activeItem.hidden && !hiddenHere(activeItem) && filtered.includes(activeItem) && (
+                  <button type="button" className="btn-secondary btn-sm" aria-haspopup="dialog" disabled={mutationBusy}
+                    onClick={() => openNotify(activeItem.title, [activeItem], myCourse.id)}>
+                    <Icon name="bell" size={14} /> Báo học sinh
+                  </button>
+                )}
+
+                {real && <LibraryItemActions item={activeItem} staff={staff} busy={mutationBusy} long={small}
                   onEdit={() => openEditor(materialKind(activeItem), `Sửa ${activeItem.title}`, { id: activeItem.id })}
                   onChange={(action) => void changeMaterial(activeItem, action)} />}
                 {mutationError && <p role="alert">{mutationError}</p>}
@@ -1220,8 +1330,8 @@ export default function LibraryPage({
                     </button>
                     <button
                       type="button"
-                      className="btn-secondary btn-sm"
-                      style={{ color: '#ef4444', borderColor: '#fca5a5' }}
+                      className="btn-secondary btn-sm is-delete"
+                      style={small ? undefined : { color: '#ef4444', borderColor: '#fca5a5' }}
                       disabled={mutationBusy}
                       onClick={() => void changeMaterial(activeItem, 'delete')}
                       title="Xóa tài liệu khỏi kho"
@@ -1231,6 +1341,7 @@ export default function LibraryPage({
                   </div>
                 )}
               </div>
+              {small && <div className="kho-foot">{activeItem.type === 'Bài giảng' ? presentButton : readButton}{assignButton}</div>}
             </aside>
           </div>
         )}
@@ -1288,7 +1399,10 @@ export default function LibraryPage({
       </ReportDialog>}
 
       {khoDialog && <KhoDialogs dialog={khoDialog} source={source} staff={staff} courses={courses} chapters={chapters}
-        onClose={() => setKhoDialog(null)} onDone={khoSaved} onFailed={() => void refreshLibrary()} />}
+        onClose={() => setKhoDialog(null)} onDone={async (done) => {
+          await khoSaved(done)
+          if (khoDialog.type === 'notify') onContentChanged?.()
+        }} onFailed={() => void refreshLibrary()} />}
       <KhoConfirmHost />
 
       {/* --- MODAL 2: NHẬP TÀI LIỆU BẰNG JSON --- */}
@@ -1412,9 +1526,29 @@ export default function LibraryPage({
       )}
 
       {/* --- MODAL 5: SOẠN BÀI MỚI (LƯU VÀO KHO CỦA TÔI) --- */}
-      {showCreateModal && real && <LibraryCreateDialog onImport={openImport} onClose={() => setShowCreateModal(false)}
-        onChoose={(kind, title, exam) => openEditor(kind, title, { exam, chapterId: treeSelection.type === 'topic' ? treeSelection.chapterId : undefined })} />}
-      {showCreateModal && !real && (
+      {small && showCreateModal === true && (
+        <ToolSheet open onClose={() => setShowCreateModal(false)} title="Tạo bài">
+          <div className="kho-acts">
+            <button type="button" onClick={() => {
+              if (real) return openEditor('lesson', 'Soạn bài giảng', { chapterId: createChapterId })
+              setCreateType('Bài giảng')
+              setShowCreateModal('form')
+            }}>Bài giảng</button>
+            <button type="button" onClick={() => openEditor('assignment', 'Soạn bài tập', { chapterId: createChapterId })}>Bài tập</button>
+            <button type="button" onClick={() => openEditor('assignment', 'Soạn đề', { exam: true, chapterId: createChapterId })}>Đề kiểm tra</button>
+            <button type="button" onClick={() => {
+              if (real) return openImport()
+              setShowCreateModal(false)
+              setShowJsonModal(true)
+            }}>Nhập bài từ file</button>
+            {/* App thật chưa mở trang Soạn & trộn đề */}
+            {!real && <button type="button" onClick={() => { setShowCreateModal(false); onGoBuilder() }}>Soạn &amp; trộn đề</button>}
+          </div>
+        </ToolSheet>
+      )}
+      {showCreateModal && real && !small && <LibraryCreateDialog onImport={openImport} onClose={() => setShowCreateModal(false)}
+        onChoose={(kind, title, exam) => openEditor(kind, title, { exam, chapterId: createChapterId })} />}
+      {showCreateModal && !real && (!small || showCreateModal === 'form') && (
         <div className="modal-backdrop" onClick={() => setShowCreateModal(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">

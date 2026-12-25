@@ -25,10 +25,12 @@ export async function confirmLibraryChange(source: Pick<RealTeacherData, 'change
   return confirmed
 }
 
-export default function LibraryItemActions({ item, staff, busy, onEdit, onChange }: {
+export default function LibraryItemActions({ item, staff, busy, long, onEdit, onChange }: {
   item: LibraryMaterial
   staff: Me
   busy?: boolean
+  /** Màn nhỏ: mỗi nút một dòng, đủ chỗ ghi rõ ẩn với ai */
+  long?: boolean
   onEdit: () => void
   onChange: (action: LibraryChange) => void
 }) {
@@ -38,11 +40,11 @@ export default function LibraryItemActions({ item, staff, busy, onEdit, onChange
       <button type="button" className="btn-secondary btn-sm" aria-haspopup="dialog" disabled={busy} onClick={onEdit}>
         <Icon name="edit" size={13} /> Sửa
       </button>
-      <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => onChange('delete')}>
+      <button type="button" className="btn-secondary btn-sm is-delete" disabled={busy} onClick={() => onChange('delete')}>
         <Icon name="trash" size={13} /> Xóa
       </button>
       <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => onChange(item.hidden ? 'show' : 'hide')}>
-        {item.hidden ? 'Hiện' : 'Ẩn'}
+        {item.hidden ? 'Hiện' : 'Ẩn'}{long && ' với học sinh'}
       </button>
     </div>
   )

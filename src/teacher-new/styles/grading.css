@@ -45,9 +45,12 @@
 
 /* Đầu bài làm */
 .grading-mid-col { scroll-margin-top: 12px; }
-/* Hàng 1: tên em + nút; hàng 2: một dòng thông tin, dài thì rút gọn */
-.grading-viewport .grading-mid-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
-.grading-pager { display: flex; align-items: center; gap: 6px; min-width: 0; }
+/* Câu hỏi chạy tới sát mép khung; khoảng thở nằm trong vùng cuộn */
+.grading-mid-col:has(> .grading-q-scroll) { padding-bottom: 0; }
+.grading-viewport .grading-q-scroll { margin-bottom: 0; padding-bottom: 12px; }
+/* Một hàng: tên em, dòng thông tin (dài thì rút gọn), nút */
+.grading-viewport .grading-mid-head { flex-wrap: nowrap; gap: 10px; }
+.grading-pager { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; min-width: 0; max-width: 40%; }
 .grading-pager .icon-btn { flex-shrink: 0; border: 1px solid var(--border); background: var(--surface); }
 .grading-pager .grading-student-headline { min-width: 0; }
 .grading-name-btn {
@@ -70,8 +73,7 @@
 .grading-name-btn svg { flex-shrink: 0; }
 .grading-head-info {
   display: flex;
-  grid-row: 2;
-  grid-column: 1 / -1;
+  flex: 1 1 0;
   align-items: center;
   gap: 4px 8px;
   min-width: 0;
@@ -79,10 +81,42 @@
 .grading-head-info > * { flex-shrink: 0; }
 .grading-head-info .grading-student-sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grading-head-info .grading-flag { margin-left: 0; }
-.grading-current-ver { color: var(--amber); font-weight: 600; }
-.grading-viewport .grading-mid-actions { display: flex; align-items: center; gap: 6px; }
-.grading-viewport .grading-mid-actions button { min-height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; white-space: nowrap; }
-.grading-viewport .grading-mid-actions .grading-reload { width: 30px; padding: 0; }
+.grading-pop {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 260px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--teacher-menu-shadow);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.grading-pop small { display: block; padding: 2px 10px 6px; font-size: 12px; }
+.grading-pop button {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.grading-pop button:is(:hover, :focus-visible):not(:disabled) { background: var(--surface-soft); }
+.grading-pop button:disabled { opacity: .55; cursor: not-allowed; }
+.grading-viewport .grading-mid-actions { display: flex; flex: none; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.grading-viewport .grading-mid-actions > button { min-height: 30px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; white-space: nowrap; }
+.grading-viewport .grading-mid-actions :is(.grading-reload, .grading-more) { width: 30px; padding: 0; }
 .grading-reload[aria-busy="true"] svg { animation: grading-reload-spin 0.8s linear infinite; }
 @keyframes grading-reload-spin { to { transform: rotate(360deg); } }
 :root[data-motion="reduced"] .grading-reload svg { animation: none; }
@@ -92,14 +126,18 @@
   .grading-viewport .grading-name-btn { min-height: 32px; padding-block: 3px; }
 }
 @media (max-width: 640px), (pointer: coarse) {
-  .grading-viewport .grading-mid-actions button { min-height: 36px; }
-  .grading-viewport .grading-mid-actions .grading-reload { width: 36px; }
+  .grading-viewport .grading-mid-actions > button { min-height: 36px; }
+  .grading-viewport .grading-mid-actions :is(.grading-reload, .grading-more) { width: 36px; }
   .grading-count-tabs button { min-height: 36px; }
 }
+/* Hẹp: tên em và nút một hàng, thông tin xuống hàng dưới */
+@media (max-width: 879px) {
+  .grading-viewport .grading-mid-head { flex-wrap: wrap; gap: 8px; }
+  .grading-pager { flex: 1 1 0; max-width: none; }
+  .grading-head-info { order: 1; flex: 1 1 100%; flex-wrap: wrap; }
+}
 @media (max-width: 640px) {
-  .grading-viewport .grading-mid-head { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .grading-viewport .grading-mid-actions { flex-wrap: wrap; }
-  .grading-head-info { grid-row: 3; flex-wrap: wrap; }
+  .grading-pager { flex-basis: 220px; }
   .grading-head-info .grading-student-sub { white-space: normal; }
 }
 
@@ -229,4 +267,47 @@
 .q-note .btn-link,
 .q-note-add { flex: none; min-height: 30px; }
 .q-note.is-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
-.q-note-locked { margin: 0; }
+
+/* Thanh đầu trang laptop nhỏ, iPad: ô chọn bài co lại, không chui dưới Tìm nhanh */
+@media (min-width: 880px) and (max-width: 1366px) {
+  .top-header .header-left-slot:has(.grading-header-slot) { flex: 0 1 auto; }
+  .top-header:has(.grading-header-slot) .header-tools { min-width: min-content; }
+  .top-header .grading-header-slot .grading-exam-select-wrap { flex: 0 1 263px; }
+  .top-header .header-left-slot .grading-exam-select-wrap .grading-exam-native-select { width: 100%; }
+}
+@media (min-width: 880px) and (max-width: 1000px) {
+  .header-left-slot:has(.grading-header-slot) .mobile-page-title { display: none; }
+}
+
+/* Ảnh bài làm */
+.essay-image-thumb-card { display: block; width: 100%; padding: 0; font: inherit; }
+.essay-image-thumb-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.essay-image-thumb-card:focus-visible .essay-thumb-overlay { opacity: 1; }
+.grading-photo {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: rgba(18, 16, 12, 0.92);
+}
+.grading-photo[open] { display: flex; flex-direction: column; }
+.grading-photo::backdrop { background: rgba(18, 16, 12, 0.5); }
+.grading-photo-bar { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 12px; background: var(--surface); color: var(--ink); font-size: 14px; }
+.grading-photo-bar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grading-photo-bar .icon-btn { flex: none; background: var(--surface); color: var(--ink); font-size: 18px; }
+.grading-photo-bar .icon-btn:hover { background: var(--surface-soft); }
+.grading-photo-bar .icon-btn[aria-disabled="true"] { opacity: .4; cursor: default; }
+.grading-photo-bar .icon-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.grading-photo-gap { flex: 1; }
+.grading-photo-frame { flex: 1; min-height: 0; padding: 8px; }
+.grading-photo-stage { position: relative; display: flex; width: 100%; height: 100%; overflow: hidden; container-type: size; }
+.grading-photo-stage.is-zoomed { overflow: auto; cursor: grab; }
+.grading-photo-stage.is-zoomed:active { cursor: grabbing; }
+.grading-photo-stage .zoom-full-img { flex: none; max-width: none; max-height: none; margin: auto; border-radius: 0; background: #fff; cursor: zoom-in; user-select: none; }
+.grading-photo-stage.is-zoomed .zoom-full-img { cursor: inherit; }
+.grading-photo-note { margin: auto; max-width: 420px; padding: 0 16px; color: #f5efe4; text-align: center; }
+.grading-photo-note .btn-secondary { color: var(--ink); }

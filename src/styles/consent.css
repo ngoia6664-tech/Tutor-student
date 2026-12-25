@@ -1,0 +1,18 @@
+/* Trang chính sách, điều khoản (pages/Legal.jsx) và bước xin đồng ý (components/ConsentGate.jsx) */
+.page.legal { max-width: 800px; }
+.legal > nav { flex-wrap: wrap; margin-bottom: 1rem; }
+.legal .theme-toggle { margin-left: auto; }
+.legal h1 { margin-top: 0; }
+.consent h1 { font-size: 1.4rem; margin: 0 0 0.35rem; }
+.consent h2 { font-size: 1.05rem; margin: 1rem 0 0.35rem; }
+.consent p { overflow-wrap: anywhere; }
+.consent ul { margin: 0; padding-left: 1.15rem; line-height: 1.6; }
+.consent fieldset { min-width: 0; margin: 1rem 0; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.consent legend { padding: 0 0.3rem; font-weight: 600; }
+.consent .check { min-height: 44px; }
+.consent form > .check { align-items: flex-start; }
+.consent .row { flex-wrap: wrap; margin-top: 1rem; }
+.consent .btn-primary { flex: 1; }
+/* Chữ dài: nền đặc và nằm trên đèn treo của nền (đèn đè chữ, chặn cả cú bấm) */
+.page.consent, .page.legal { position: relative; z-index: 2; }
+.consent .card, .legal .card { background: var(--surface-solid); }

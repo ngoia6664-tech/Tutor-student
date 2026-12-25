@@ -2,8 +2,8 @@
 import { useSyncExternalStore } from 'react'
 import { getSettings, subscribeSettings, updateSettings } from './settings.js'
 
-// Âm thanh chế độ ngắm vũ trụ, tổng hợp bằng Web Audio (không cần file âm thanh).
-// Nền chính là nhạc YouTube (components/SpaceMusic); tiếng vũ trụ trầm tổng hợp ở đây chỉ dùng khi nhạc lỗi. Gấu: tiếng "líu lo" khi nói, tiếng chuông khi soi hành tinh.
+// Âm thanh chế độ ngắm vũ trụ, tổng hợp bằng Web Audio (riêng tiếng tàu phóng là file sfx).
+// Nền là tiếng vũ trụ trầm tổng hợp ở đây; không dùng tệp nhạc hay YouTube (bản quyền). Gấu: tiếng "líu lo" khi nói, tiếng chuông khi soi hành tinh.
 // Bật/tắt + âm lượng lấy từ Cài đặt (lib/settings.js): soundEffects = tiếng hiệu ứng, music = nhạc nền, musicVolume = âm lượng nhạc nền.
 const fx = () => getSettings().soundEffects
 const musicOn = () => getSettings().music
@@ -16,16 +16,16 @@ export const setVolume = (value) => updateSettings({ musicVolume: value })
 
 let ctx = null
 let master = null // hiệu ứng
-let musicBus = null // nhạc nền (file mp3 + tiếng vũ trụ tổng hợp), theo âm lượng nhạc nền
+let musicBus = null // nhạc nền (tiếng vũ trụ tổng hợp), theo âm lượng nhạc nền
 let echo = null // bus vang (delay có phản hồi) cho cảm giác không gian rộng
 let ambient = null
 
 // Nút loa trong chế độ ngắm vũ trụ: bấm thì tắt / bật cả hai loại
 export const setSoundOn = (value) => updateSettings({ soundEffects: value, music: value })
 
-// Cài đặt đổi: tắt nhạc thì dừng ngay (cả YouTube), đổi âm lượng thì chỉnh bus nhạc
+// Cài đặt đổi: tắt nhạc thì dừng ngay, đổi âm lượng thì chỉnh bus nhạc
 subscribeSettings((s) => {
-  if (!s.music) pauseAllMusic()
+  if (!s.music) stopAmbient()
   if (musicBus) musicBus.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.05)
 })
 
@@ -236,15 +236,11 @@ export function mascotSound(kind) {
 }
 
 // ===== Trạng thái nhạc nền THẬT (nút ▶ / ‖ trong chế độ ngắm vũ trụ đọc ở đây) =====
-// Ba nguồn: file mp3 (<audio> qua Web Audio), YouTube (components/SpaceMusic đăng ký qua registerExternalMusic), tiếng vũ trụ tổng hợp.
-// "Đang phát" = <audio> chưa pause hoặc tiếng tổng hợp đang chạy, khi AudioContext 'running'; hoặc YouTube báo PLAYING.
+// "Đang phát" = tiếng tổng hợp đang chạy và AudioContext 'running'.
 let playing = false
-let ytPlaying = false
-let external = null // { play, pause } của trình phát YouTube đang mở
 const playListeners = new Set()
 function syncPlaying() {
-  const running = ctx?.state === 'running'
-  const next = ytPlaying || (running && ((!!music && !music.el.paused && !music.stopping) || !!ambient))
+  const next = ctx?.state === 'running' && !!ambient
   if (next === playing) return
   playing = next
   playListeners.forEach((f) => f())
@@ -255,23 +251,6 @@ const subscribePlaying = (fn) => {
 }
 export const isMusicPlaying = () => playing
 export const useMusicPlaying = () => useSyncExternalStore(subscribePlaying, isMusicPlaying, isMusicPlaying)
-
-// SpaceMusic gọi khi trình phát YouTube sẵn sàng; hàm trả về dùng khi gỡ trình phát
-export function registerExternalMusic(ctrl) {
-  external = ctrl
-  return () => {
-    if (external !== ctrl) return
-    external = null
-    ytPlaying = false
-    syncPlaying()
-  }
-}
-export function setExternalPlaying(value) {
-  ytPlaying = value
-  syncPlaying()
-}
-// Phải gọi trong cú bấm (nút ▶ / nút loa) để điện thoại cho phát
-export const playExternalMusic = () => external?.play()
 
 // ===== Lựa chọn nhạc nền trong phiên đăng nhập =====
 // Mặc định chưa phát: lần đầu mở kính viễn vọng hỏi "Bật nhạc nền không?" (cú bấm trả lời = thao tác người dùng → điện thoại cho phát).
@@ -302,14 +281,7 @@ export const unlockAudio = () => !!audio()
 export function openExplorerSound() {
   if (!fx() && !musicOn()) return
   unlockAudio()
-  if (choice === 'on' && musicOn()) startMusic()
-}
-
-// Dừng mọi nguồn nhạc nền (mp3 / YouTube giữ vị trí bài). fade = giây giảm dần, 0 = dừng ngay
-export function pauseAllMusic(fade) {
-  stopMusic(fade)
-  stopAmbient()
-  external?.pause()
+  if (choice === 'on') startAmbient()
 }
 
 // Đóng chế độ ngắm vũ trụ: hết tiếng thì treo AudioContext (vòng vang + bus vẫn tốn CPU dù im lặng)
@@ -317,72 +289,22 @@ let idleTimer = 0
 export function releaseAudio() {
   clearTimeout(idleTimer)
   idleTimer = setTimeout(() => {
-    if (ctx && !ambient && (!music || music.el.paused)) ctx.suspend?.()?.catch?.(() => {})
+    if (ctx && !ambient) ctx.suspend?.()?.catch?.(() => {})
   }, 1200)
 }
 
 // Điện thoại / máy tính bảng (màn cảm ứng, không chuột): ra nền thì dừng nhạc. Máy tính: nhạc vẫn phát khi sang tab / app khác
 const pausesInBackground = () => !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches
-// Lúc này được tự phát / tự lặp lại không (tab đang hiện, hoặc máy tính cho phát nền)
-export const canPlayNow = () => !document.hidden || !pausesInBackground()
 
 // Điện thoại ra nền (chuyển app, khóa máy): dừng nhạc ngay + treo AudioContext. Quay lại KHÔNG tự phát:
 // điện thoại thường chặn, nút ▶ cho người dùng phát tiếp bằng một cú bấm.
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden || !pausesInBackground()) return
-    pauseAllMusic(0)
+    stopAmbient()
     clearTimeout(idleTimer)
     if (ctx?.state === 'running') ctx.suspend?.()?.catch?.(() => {})
   })
-}
-
-// ===== Nhạc nền từ file trong app (public/audio/space-music.mp3) =====
-// Phải gọi startMusic() NGAY TRONG sự kiện bấm (nút kính viễn vọng / nút loa): iPhone chỉ cho phát tiếng khi bắt đầu trong cú bấm.
-// Đi qua Web Audio (GainNode) vì iOS bỏ qua thuộc tính volume của <audio> → thanh âm lượng mới có tác dụng.
-// status: 'idle' | 'playing' | 'missing' (không có file / lỗi → SpaceExplorer chuyển sang YouTube rồi âm thanh tổng hợp)
-const MUSIC_URL = '/audio/space-music.mp3'
-let music = null
-let musicStatus = 'idle'
-const musicListeners = new Set()
-const setMusicStatus = (s) => {
-  musicStatus = s
-  musicListeners.forEach((f) => f(s))
-}
-export const getMusicStatus = () => musicStatus
-export function onMusicStatus(fn) {
-  musicListeners.add(fn)
-  return () => musicListeners.delete(fn)
-}
-
-export function startMusic() {
-  if (!musicOn() || musicStatus === 'missing' || !audio()) return
-  if (!music) {
-    const el = new Audio(MUSIC_URL)
-    el.loop = true
-    el.preload = 'auto'
-    el.setAttribute('playsinline', '')
-    const gain = ctx.createGain()
-    gain.gain.value = 0.0001
-    ctx.createMediaElementSource(el).connect(gain).connect(musicBus)
-    el.addEventListener('error', () => setMusicStatus('missing'))
-    el.addEventListener('playing', () => setMusicStatus('playing'))
-    ;['play', 'playing', 'pause', 'ended', 'error'].forEach((ev) => el.addEventListener(ev, syncPlaying))
-    music = { el, gain, stopping: false, pauseTimer: 0 }
-  }
-  // Bấm phát lại trong lúc đang giảm dần để dừng: hủy lệnh dừng cũ (trước đây có thể pause nhầm bài vừa phát lại)
-  clearTimeout(music.pauseTimer)
-  music.stopping = false
-  const t = ctx.currentTime
-  music.gain.gain.cancelScheduledValues(t)
-  music.gain.gain.setValueAtTime(Math.max(music.gain.gain.value, 0.0001), t)
-  music.gain.gain.exponentialRampToValueAtTime(1, t + 2)
-  music.el.play().catch((err) => {
-    // NotAllowedError = bị chặn tự phát (hiếm khi xảy ra vì đã gọi trong cú bấm); lỗi khác = không có file
-    if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') setMusicStatus('missing')
-    syncPlaying()
-  })
-  syncPlaying()
 }
 
 // Tiếng tích tắc đồng hồ phòng thi (ASMR nhẹ): mô phỏng kim cơ nhảy
@@ -402,20 +324,4 @@ export function playClockTick(accent = false) {
   osc.connect(g).connect(master)
   osc.start(t)
   osc.stop(t + dur + 0.01)
-}
-export function stopMusic(fade = 0.8) {
-  if (!music || !ctx) return
-  const { el, gain } = music
-  clearTimeout(music.pauseTimer)
-  music.stopping = true
-  syncPlaying()
-  if (!fade) {
-    el.pause()
-    return
-  }
-  const t = ctx.currentTime
-  gain.gain.cancelScheduledValues(t)
-  gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.0001), t)
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + fade)
-  music.pauseTimer = setTimeout(() => el.pause(), fade * 1000 + 50)
 }

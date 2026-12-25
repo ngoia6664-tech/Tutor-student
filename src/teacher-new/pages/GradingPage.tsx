@@ -1,6 +1,7 @@
 import { classText } from '../utils/quickSearch'
 import ToolSheet, { useCompactLayout } from '../components/ToolSheet'
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import ModalBackdrop from '../components/ModalBackdrop'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '../components/Icon'
 import AnswerItems from '../components/AnswerItems'
@@ -27,10 +28,6 @@ import { groupSubmissions, isWaiting, matchesName, nextToGrade } from '../utils/
 import '../styles/grading.css'
 
 type GradingSubmission = QueueItem & Partial<Pick<TeacherSubmission, 'dueDate' | 'isLate' | 'isBlank'>>
-
-/** Chỗ DUY NHẤT khóa ô lời phê từng câu: trả lý do khóa, '' là cho gõ. */
-const noteLockOf = (q?: GradingSubmission) => q?.commonExam
-  ? 'Kiểm tra chung chưa phê từng câu được, vì các em đọc được lời phê trước giờ công bố.' : ''
 
 const GRADING_COMPACT_QUERY = '(width < 1366px)'
 
@@ -100,6 +97,136 @@ function parseFeedbackAndBadges(raw: string): { cleanText: string; badges: strin
   }
   const cleanText = raw.replace(/\[(Xuất sắc|Đạt yêu cầu|Cần rèn thêm)\]/gi, '').trim()
   return { cleanText, badges }
+}
+
+/** Nút mở khung nhỏ ở lớp trên cùng (không bị khung cuộn cắt); Esc và bấm ngoài tự đóng. */
+function HeadPopover({ label, className, trigger, children }: { label: string; className: string; trigger: ReactNode; children: ReactNode }) {
+  const id = useId()
+  return (
+    <>
+      <button type="button" className={className} aria-label={label} title={label} popoverTarget={id}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const pop = e.currentTarget.nextElementSibling as HTMLElement
+          pop.style.top = `${box.bottom + 4}px`
+          pop.style.right = `${Math.max(8, Math.min(document.documentElement.clientWidth - box.right, document.documentElement.clientWidth - 268))}px`
+        }}>{trigger}</button>
+      <div id={id} popover="auto" className="grading-pop"
+        onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }}
+        onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.currentTarget.hidePopover() }}>
+        {children}
+      </div>
+    </>
+  )
+}
+
+const ZOOMS = [1, 1.5, 2, 3, 4]
+
+/** Khung xem ảnh bài làm: phủ kín màn, đứng trên Bảng điểm chi tiết. Esc do trang xử lý để đóng đúng lớp trên cùng. */
+function ImageViewer({ name, urls, onClose }: { name: string; urls: string[]; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+  // Điểm đang nhìn (tỉ lệ trên ảnh), giữ ở giữa khung khi đổi cỡ
+  const focus = useRef([0.5, 0.5])
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null)
+  const [index, setIndex] = useState(0)
+  const [zoom, setZoom] = useState(1)
+  const [ratio, setRatio] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  function show(next: number) {
+    if (next < 0 || next >= urls.length) return
+    setIndex(next)
+    setZoom(1)
+    setRatio(0)
+    setFailed(false)
+  }
+  function zoomTo(next: number | undefined, point?: { clientX: number; clientY: number }) {
+    if (!next || !img.current || !stage.current) return
+    const pic = img.current.getBoundingClientRect()
+    const box = stage.current.getBoundingClientRect()
+    focus.current = [
+      ((point?.clientX ?? box.x + box.width / 2) - pic.x) / pic.width,
+      ((point?.clientY ?? box.y + box.height / 2) - pic.y) / pic.height,
+    ]
+    setZoom(next)
+  }
+
+  // showModal nhớ nút đã bấm, close trả tiêu điểm về đó
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  useLayoutEffect(() => {
+    const box = stage.current!
+    if (!img.current) return
+    box.scrollLeft = focus.current[0] * img.current.offsetWidth - box.clientWidth / 2
+    box.scrollTop = focus.current[1] * img.current.offsetHeight - box.clientHeight / 2
+  }, [zoom])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      e.preventDefault()
+      show(index + (e.key === 'ArrowRight' ? 1 : -1))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [index])
+
+  const ready = ratio > 0 && !failed
+  return (
+    <dialog ref={dialog} className="grading-photo" aria-label={`Ảnh bài làm của ${name}`} onCancel={(e) => { e.preventDefault(); onClose() }}>
+      <div className="grading-photo-bar">
+        <strong>{name}</strong>
+        {urls.length > 1 && <>
+          <button type="button" className="icon-btn" aria-label="Ảnh trước" title="Ảnh trước (Phím ←)" aria-disabled={index === 0} onClick={() => show(index - 1)}><Icon name="chevronLeft" size={16} /></button>
+          <span aria-live="polite">{index + 1}/{urls.length}</span>
+          <button type="button" className="icon-btn" aria-label="Ảnh sau" title="Ảnh sau (Phím →)" aria-disabled={index === urls.length - 1} onClick={() => show(index + 1)}><Icon name="chevronRight" size={16} /></button>
+        </>}
+        <span className="grading-photo-gap" />
+        <button type="button" className="icon-btn" aria-label="Thu nhỏ" title="Thu nhỏ" aria-disabled={!ready || zoom === 1} onClick={() => zoomTo(ZOOMS[ZOOMS.indexOf(zoom) - 1])}>−</button>
+        <button type="button" className="icon-btn" aria-label="Phóng to" title="Phóng to" aria-disabled={!ready || zoom === ZOOMS.at(-1)} onClick={() => zoomTo(ZOOMS[ZOOMS.indexOf(zoom) + 1])}>+</button>
+        <button type="button" className="icon-btn" aria-label="Đóng ảnh" title="Đóng (Esc)" autoFocus onClick={onClose}><Icon name="close" size={16} /></button>
+      </div>
+      <div className="grading-photo-frame">
+        <div ref={stage} className={`grading-photo-stage ${zoom > 1 ? 'is-zoomed' : ''}`}
+          onPointerDown={(e) => {
+            drag.current = e.pointerType === 'mouse' && e.button === 0
+              ? { x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop, moved: false } : null
+          }}
+          onPointerMove={(e) => {
+            const from = drag.current
+            if (!from || !(e.buttons & 1)) return
+            if (Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > 4) from.moved = true
+            e.currentTarget.scrollLeft = from.left - (e.clientX - from.x)
+            e.currentTarget.scrollTop = from.top - (e.clientY - from.y)
+          }}
+          onClick={(e) => {
+            if (drag.current?.moved) return
+            if (e.target === img.current) zoomTo(zoom > 1 ? 1 : 2, e)
+            else if (e.target === e.currentTarget) onClose()
+          }}>
+          {failed ? (
+            <div className="grading-photo-note" role="alert">
+              <p>Không tải được ảnh này. Kiểm tra mạng rồi thử lại; vẫn lỗi thì tải lại trang.</p>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => { setFailed(false); setAttempt(attempt + 1) }}>Thử lại</button>
+            </div>
+          ) : (
+            <>
+              {!ratio && <p className="grading-photo-note" role="status">Đang tải ảnh…</p>}
+              <img key={`${index}-${attempt}`} ref={img} src={urls[index]} alt={`Ảnh bài làm ${index + 1}`} className="zoom-full-img" draggable={false}
+                style={ratio ? { width: `calc(min(100cqw, 100cqh * ${ratio}) * ${zoom})` } : { position: 'absolute', opacity: 0 }}
+                onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1)}
+                onError={() => setFailed(true)} />
+            </>
+          )}
+        </div>
+      </div>
+    </dialog>
+  )
 }
 
 export default function GradingPage({
@@ -205,7 +332,8 @@ export default function GradingPage({
 
   // AL-04: Thêm các trạng thái mới
   const [studentQuery, setStudentQuery] = useState('')
-  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
+  // Giữ tên cùng ảnh: đang lưu dở mà mở ảnh thì trang có thể đã sang em khác
+  const [photos, setPhotos] = useState<{ name: string; urls: string[] } | null>(null)
   const [reopening, setReopening] = useState<{
     id: string; studentName: string; attemptNo: number; status: string; feedback?: string; unsaved: boolean
     retake?: { id: string; exam: NonNullable<AssignmentTrackingData['exam']>; row: AssignmentTrackingRow; latest: number }
@@ -382,8 +510,7 @@ export default function GradingPage({
   // Chỉ mở ô điểm câu khi cổng dữ liệu báo lưu được (máy chủ chưa có gói, bài chưa tải: khóa)
   const canSaveScores = Boolean((current as { canSaveQuestionScores?: boolean } | undefined)?.canSaveQuestionScores) &&
     questions.every((q) => q.exerciseId)
-  const noteLock = noteLockOf(current)
-  const canNote = Boolean(canEditNotes) && !noteLock && questions.every((q) => q.exerciseId)
+  const canNote = Boolean(canEditNotes) && questions.every((q) => q.exerciseId)
   const plan = current ? gradePlan(current, questionScores, totalInput, canSaveScores) : null
   const totalScore = plan && Number.isFinite(plan.total) ? plan.total : 0
   const maxTotalScore = 10
@@ -555,6 +682,8 @@ export default function GradingPage({
         setShowFeedbackModal(false)
         setIsEditingGraded(false)
       }
+      // Màn hẹp: lưu được thì đóng bảng, kẻo che bài kế và dễ lưu nhầm điểm máy
+      if (selectedIdRef.current === selectedAtSave) setToolsOpen(false)
       // Giáo viên tự chọn bài khác trong lúc chờ thì không kéo đi
       if (goNext && selectedIdRef.current === selectedAtSave) {
         if (next) goToNext(current, next)
@@ -646,15 +775,19 @@ export default function GradingPage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Đang xem ảnh: phím chỉ dành cho khung ảnh, không chuyển em hay lưu điểm
+      if (photos) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPhotos(null) }
+        return
+      }
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
-        if (zoomImageUrl) { e.preventDefault(); e.stopImmediatePropagation(); setZoomImageUrl(null); return }
         if (pendingNav) { e.preventDefault(); setPendingNav(null); return }
         if (saveConfirm) { e.preventDefault(); setSaveConfirm(null); return }
         if (showFeedbackModal) { e.preventDefault(); setShowFeedbackModal(false); return }
         if (detailModalOpen) { e.preventDefault(); setDetailModalOpen(false); return }
       }
-      if (detailModalOpen || zoomImageUrl) return
+      if (detailModalOpen) return
       if (pendingNav || saveConfirm) return
       const targetEl = e.target as HTMLElement | null
       const tag = targetEl?.tagName
@@ -689,7 +822,7 @@ export default function GradingPage({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [currentIdx, filteredQueue, dirty, detailModalOpen, showFeedbackModal, tabMode, isEditingGraded, compact, pendingNav, saveConfirm, zoomImageUrl])
+  }, [currentIdx, filteredQueue, dirty, detailModalOpen, showFeedbackModal, tabMode, isEditingGraded, compact, pendingNav, saveConfirm, photos])
 
   function updateQuestionScore(q: Question, raw: string) {
     if (!canSaveScores || saving) return
@@ -752,7 +885,9 @@ export default function GradingPage({
             }}
           />
           <button type="button" className="btn-link small" disabled={saving} onClick={() => closeNote(key)}>Hủy</button>
-          <small className="muted">Học sinh thấy ngay khi lưu.</small>
+          <small className="muted">{current?.commonExam
+            ? 'Học sinh đã nộp thấy ngay khi lưu. Đừng ghi đáp án khi còn em chưa thi xong.'
+            : 'Học sinh thấy ngay khi lưu.'}</small>
         </div>
       )
     }
@@ -791,8 +926,32 @@ export default function GradingPage({
     setExpandedQuestions((prev) => ({ ...prev, [no]: !prev[no] }))
   }
 
+  /** Ảnh riêng của một câu tự luận */
+  const essayPhoto = (item: GradingQuestionItem) => item.imageUrl && (
+    <button type="button" className="essay-image-thumb-card" title="Bấm để phóng to ảnh bài làm viết tay" onClick={() => setPhotos({ name: current!.studentName, urls: [item.imageUrl!] })}>
+      <img src={item.imageUrl} alt="Ảnh bài làm tự luận viết tay" className="essay-thumb-img" />
+      <span className="essay-thumb-overlay">
+        <Icon name="search" size={14} />
+        <span>Phóng to ảnh bài làm viết tay</span>
+      </span>
+    </button>
+  )
+
   // Chế độ đang hiển thị: Đang chấm mới (Pending/Editing) hay Đang xem bài đã chấm (Review)
   const isReviewMode = tabMode === 'graded' && !isEditingGraded && !draftChanged
+
+  const canTrack = Boolean(current?.examId && onTrackAssignment)
+  const reopenNote = !current ? ''
+    : current.canReopen === false ? 'Bài này không mở cho làm lại được.'
+    : current.attemptNumber == null ? 'Chưa rõ lượt làm nên chưa mở lại được.'
+    : real && !current.loaded ? 'Chờ bài tải xong mới mở lại được.'
+    : saving || openingRetake ? 'Đang xử lý, chờ một chút.'
+    : current.retriesLeft !== undefined ? `Còn ${current.retriesLeft} lượt làm lại` : ''
+  const headInfo = current ? [
+    `Lần ${current.attemptNumber || 1}`, classText(current.className), current.examTitle, `Nộp ${current.submittedAt}`,
+    `Làm ${Number.isFinite(current.durationMinutes) ? `${num(current.durationMinutes, 0)} phút` : '—'}`,
+    ...(current.isOldVersion ? [`Đề hiện hành: Bản ${current.currentVersion || 2}`] : []),
+  ].join(' · ') : ''
 
   const reloadButton = onReload && (
     <button type="button" className="btn-secondary btn-xs grading-reload" disabled={refreshing} onClick={onReload}
@@ -913,8 +1072,9 @@ export default function GradingPage({
               </div>
 
               <div className="grading-head-info">
+                {current.isLate && <span className="pill is-warn grading-flag">Nộp trễ{current.dueDate && ` · hạn ${current.dueDate}`}</span>}
+                {current.isBlank && <span className="pill is-bad grading-flag">Nộp trắng</span>}
                 {dirty && <span className="pill is-warn">Chưa lưu</span>}
-                <span className="badge-attempt">Lần {current.attemptNumber || 1}</span>
                 {current.isOldVersion && (
                   <span
                     className="badge-new-ver"
@@ -923,35 +1083,10 @@ export default function GradingPage({
                     Làm bản cũ (Bản {current.assignmentVersion || 1}) ⚡
                   </span>
                 )}
-                {current.retriesLeft !== undefined && (
-                  <span className="pill" style={{ fontSize: '12px' }}>
-                    Còn {current.retriesLeft} lượt làm lại
-                  </span>
-                )}
-                {current.isLate && <span className="pill is-warn grading-flag">Nộp trễ{current.dueDate && ` · hạn ${current.dueDate}`}</span>}
-                {current.isBlank && <span className="pill is-bad grading-flag">Nộp trắng</span>}
-                <small className="muted grading-student-sub" title={`${classText(current.className)} · ${current.examTitle} · Nộp ${current.submittedAt} · Làm ${Number.isFinite(current.durationMinutes) ? `${num(current.durationMinutes, 0)} phút` : '—'}`}>
-                  {classText(current.className)} · {current.examTitle} · Nộp {current.submittedAt} · Làm {Number.isFinite(current.durationMinutes) ? `${num(current.durationMinutes, 0)} phút` : '—'}
-                  {current.isOldVersion && (
-                    <span className="grading-current-ver"> · Đề hiện hành: Bản {current.currentVersion || 2}</span>
-                  )}
-                </small>
+                <small className="muted grading-student-sub" title={headInfo}>{headInfo}</small>
               </div>
 
               <div className="grading-mid-actions">
-                {reloadButton}
-                {current.examId && onTrackAssignment && (
-                  <button type="button" className="btn-secondary btn-xs" disabled={saving} onClick={() => {
-                    const open = () => onTrackAssignment(current.examId!)
-                    if (dirty) setPendingNav(() => open)
-                    else open()
-                  }}>Danh sách học sinh</button>
-                )}
-                {onReopen && current.canReopen !== false && (
-                  <button type="button" className="btn-secondary btn-xs"
-                    disabled={saving || openingRetake || current.attemptNumber == null || (real && !current.loaded)}
-                    onClick={openReopening}>Cho làm lại</button>
-                )}
                 {isReviewMode && (
                   <button
                     type="button"
@@ -962,6 +1097,29 @@ export default function GradingPage({
                     <Icon name="edit" size={13} />
                     <span>Sửa điểm bài này</span>
                   </button>
+                )}
+                {!!current.images?.length && (
+                  <button type="button" className="btn-secondary btn-xs" aria-label={`Ảnh bài làm (${current.images.length})`} title="Bấm để phóng to" onClick={() => setPhotos({ name: current.studentName, urls: current.images! })}>
+                    Ảnh ({current.images.length})
+                  </button>
+                )}
+                {reloadButton}
+                {(canTrack || onReopen) && (
+                  <HeadPopover label="Việc khác" className="btn-secondary btn-xs grading-more" trigger={<Icon name="more" size={16} />}>
+                    {canTrack && (
+                      <button type="button" disabled={saving} onClick={() => {
+                        const open = () => onTrackAssignment!(current.examId!)
+                        if (dirty) setPendingNav(() => open)
+                        else open()
+                      }}>Danh sách học sinh</button>
+                    )}
+                    {onReopen && current.canReopen !== false && (
+                      <button type="button"
+                        disabled={saving || openingRetake || current.attemptNumber == null || (real && !current.loaded)}
+                        onClick={openReopening}>Cho làm lại</button>
+                    )}
+                    {onReopen && reopenNote && <small className="muted">{reopenNote}</small>}
+                  </HeadPopover>
                 )}
               </div>
             </div>
@@ -1269,19 +1427,6 @@ export default function GradingPage({
                     {current.loadError ? `Không tải được bài làm: ${current.loadError}` : 'Đang tải bài làm...'}
                   </p>
                 )}
-                {!!current.images?.length && (
-                  <div className="real-submission-images">
-                    <small className="q-box-caption">Ảnh bài làm nộp kèm ({current.images.length})</small>
-                    <div className="real-img-row">
-                      {current.images.map((url, i) => (
-                        <button key={url} type="button" onClick={() => setZoomImageUrl(url)} title="Bấm để phóng to">
-                          <img src={url} alt={`Ảnh bài làm ${i + 1}`} loading="lazy" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {canEditNotes && noteLock && <p className="muted small q-note-locked">{noteLock}</p>}
                 {current.questions.map((item) => {
                   const status = questionStatus(item, current.status === 'graded')
                   return (
@@ -1324,23 +1469,7 @@ export default function GradingPage({
                         <div className="q-items-block">
                           <AnswerItems items={item.items} render={tx} />
                           {/* Ảnh bài làm tự luận của học sinh (nếu có) */}
-                          {item.imageUrl && (
-                            <div
-                              className="essay-image-thumb-card"
-                              onClick={() => setZoomImageUrl(item.imageUrl || null)}
-                              title="Bấm để phóng to ảnh bài làm viết tay"
-                            >
-                              <img
-                                src={item.imageUrl}
-                                alt="Ảnh bài làm tự luận viết tay"
-                                className="essay-thumb-img"
-                              />
-                              <div className="essay-thumb-overlay">
-                                <Icon name="search" size={14} />
-                                <span>Phóng to ảnh bài làm viết tay</span>
-                              </div>
-                            </div>
-                          )}
+                          {essayPhoto(item)}
                         </div>
                       ) : (
                         <div className="q-compare">
@@ -1349,23 +1478,7 @@ export default function GradingPage({
                             <div className="q-box-content">{tx(item.studentAnswer)}</div>
 
                             {/* Ảnh bài làm tự luận của học sinh (nếu có) */}
-                            {item.imageUrl && (
-                              <div
-                                className="essay-image-thumb-card"
-                                onClick={() => setZoomImageUrl(item.imageUrl || null)}
-                                title="Bấm để phóng to ảnh bài làm viết tay"
-                              >
-                                <img
-                                  src={item.imageUrl}
-                                  alt="Ảnh bài làm tự luận viết tay"
-                                  className="essay-thumb-img"
-                                />
-                                <div className="essay-thumb-overlay">
-                                  <Icon name="search" size={14} />
-                                  <span>Phóng to ảnh bài làm viết tay</span>
-                                </div>
-                              </div>
-                            )}
+                            {essayPhoto(item)}
                           </div>
                           <div className="q-answer-box is-correct">
                             <small className="q-box-caption">Đáp án đúng</small>
@@ -1990,8 +2103,9 @@ export default function GradingPage({
 
       {/* 4. MODAL GỢI Ý NHẬN XÉT SƯ PHẠM (Card giữa màn hình rộng rãi, 3 cột chuẩn mực) */}
       {showFeedbackModal && (
-        <div
-          className="modal-backdrop"
+        <ModalBackdrop
+          label="Gợi ý nhận xét sư phạm"
+          onClose={() => setShowFeedbackModal(false)}
           role="dialog"
           aria-modal="true"
           aria-label="Gợi ý nhận xét sư phạm"
@@ -2156,44 +2270,10 @@ export default function GradingPage({
               </div>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
-      {/* 6. MODAL PHÓNG TO ẢNH BÀI LÀM TỰ LUẬN (AL-04) */}
-      {zoomImageUrl && (
-        <div className="modal-backdrop" onClick={() => setZoomImageUrl(null)}>
-          <div className="modal-card zoom-image-card" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <div className="row-gap" style={{ gap: '8px' }}>
-                <Icon name="search" size={16} />
-                <h2>Bài làm viết tay: {current?.studentName}</h2>
-              </div>
-              <button
-                type="button"
-                className="icon-btn icon-btn-sm"
-                onClick={() => setZoomImageUrl(null)}
-              >
-                <Icon name="close" size={15} />
-              </button>
-            </div>
-            <div className="zoom-image-body">
-              <img src={zoomImageUrl} alt="Ảnh bài làm viết tay phóng to" className="zoom-full-img" />
-              <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>
-                🔍 Cuộn hoặc dùng hai ngón tay để thu phóng chi tiết từng bước tính và chữ viết của học sinh.
-              </p>
-            </div>
-            <div className="modal-actions" style={{ marginTop: '12px' }}>
-              <button
-                type="button"
-                className="btn-primary btn-sm"
-                onClick={() => setZoomImageUrl(null)}
-              >
-                Đóng ảnh phóng to
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {photos && <ImageViewer {...photos} onClose={() => setPhotos(null)} />}
 
       {reopening?.retake && trackingSource ? (
         <ExamRetakeDialog source={trackingSource} id={reopening.retake.id} submissionId={reopening.id}
@@ -2220,7 +2300,7 @@ export default function GradingPage({
 
       {/* Hỏi trước khi lưu: còn câu chưa xem, hoặc Tổng điểm gõ tay */}
       {saveConfirm && current?.id === saveConfirm.id && !!plan?.warnings.length && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="grading-save-title" onClick={() => setSaveConfirm(null)}>
+        <ModalBackdrop label="Lưu điểm" onClose={() => setSaveConfirm(null)} role="dialog" aria-modal="true" aria-labelledby="grading-save-title" onClick={() => setSaveConfirm(null)}>
           <div className="modal-card modal-sm" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div className="row-gap" style={{ gap: '8px' }}>
@@ -2238,13 +2318,14 @@ export default function GradingPage({
               }}>Vẫn lưu {fmtPoints(plan.total)} điểm</button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
 
       {/* 8. HỘP XÁC NHẬN RỜI BÀI KHI CÓ THAY ĐỔI CHƯA LƯU (G5-05) */}
       {pendingNav && (
-        <div
-          className="modal-backdrop"
+        <ModalBackdrop
+          label="Thay đổi chưa lưu"
+          onClose={() => setPendingNav(null)}
           role="dialog"
           aria-modal="true"
           aria-labelledby="grading-leave-title"
@@ -2299,7 +2380,7 @@ export default function GradingPage({
               </button>
             </div>
           </div>
-        </div>
+        </ModalBackdrop>
       )}
     </div>
   )

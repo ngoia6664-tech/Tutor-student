@@ -100,11 +100,13 @@ export function buildLessonChunks(contentMd: string): { chunks: string[]; hasInt
 /**
  * Chia bài giảng thành các màn vừa khung chiếu (kiểu Từng màn, cách B "Hai cột").
  * Vùng đo gắn trực tiếp vào `container` (`.lp-root`) để kế thừa đúng font, cỡ chữ và biến màu với vùng hiển thị.
+ * `flow` (kiểu Kéo xuống): mỗi mục là một "trang" cao tùy ý, không chia màn; số thứ tự khối giữ như khi chia màn.
  */
 export async function paginateLesson(
   contentMd: string,
   container?: HTMLElement | null,
   signal?: AbortSignal,
+  flow = false,
 ): Promise<PaginatedLesson> {
   const isAborted = () => Boolean(signal?.aborted || (container && !container.isConnected))
 
@@ -122,7 +124,7 @@ export async function paginateLesson(
 
   const root = createRoot(host)
   const measure = document.createElement('article')
-  measure.className = 'lp-page-content lp-measuring'
+  measure.className = `lp-page-content lp-measuring${flow ? ' lp-flow' : ''}`
   measure.setAttribute('aria-hidden', 'true')
   mountParent.append(measure)
 
@@ -281,6 +283,18 @@ export async function paginateLesson(
         if (available > 0 && parent.scrollWidth > available + 2) {
           parent.dataset.wide = 'true'
         }
+      }
+      if (flow) {
+        // Công thức trong dòng không tự xuống dòng được thì thu vừa cột chữ, tránh mất phần bên phải.
+        for (const base of wrap.querySelectorAll<HTMLElement>('.katex-html > .base')) {
+          const block = base.closest<HTMLElement>('p,li,h2,h3,h4,h5,h6')
+          if (!block || base.closest('.katex-display,table')) continue
+          const available = block.clientWidth - 8
+          const width = base.getBoundingClientRect().width
+          const style = base.closest<HTMLElement>('.katex')!.style as ZoomStyle
+          if (width > available) style.zoom = ((Number(style.zoom) || 1) * (available / width)).toFixed(4)
+        }
+        return true
       }
       const fits = () =>
         measure.scrollHeight <= maxHeight &&
@@ -657,7 +671,7 @@ export async function paginateLesson(
         return g
       }
 
-      for (let i = 0; i < preAtoms.length; i++) {
+      for (let i = 0; !flow && i < preAtoms.length; i++) {
         const atom = preAtoms[i]
         // Tiêu đề con và dòng nghiêng đầu bài đi cùng khối kế tiếp, kể cả khi khối đó phải cuộn.
         const group: Atom[] = [atom]
@@ -747,7 +761,8 @@ export async function paginateLesson(
         else splitTallPhan(g.atoms)
       }
 
-      for (let gi = 0; gi < phanGroups.length; gi++) {
+      if (flow) current = atoms
+      for (let gi = 0; !flow && gi < phanGroups.length; gi++) {
         const g = phanGroups[gi]
         if (pairSet.has(g.phan.id) && gi + 1 < phanGroups.length) {
           const g2 = phanGroups[gi + 1]

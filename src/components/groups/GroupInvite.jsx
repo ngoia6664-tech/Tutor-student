@@ -27,7 +27,7 @@ export default function GroupInvite(/** @type {{ group: { id: string, name: stri
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(link)
-      notifyDone({ title: 'Đã sao chép link mời', say: 'Học sinh mở link là vào nhóm ngay 🔗', autoClose: 1500 })
+      notifyDone({ title: 'Đã sao chép link mời', say: 'Học sinh mở link rồi bấm Vào lớp 🔗', autoClose: 1500 })
     } catch {
       notifyError('Không sao chép được', `Hãy chép tay link này: ${link}`)
     }

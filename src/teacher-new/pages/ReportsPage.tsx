@@ -51,7 +51,7 @@ export default function ReportsPage({ reports, onToast, targetKey, leaveGuardRef
   const detailRef = useRef<HTMLElement>(null)
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
   const appliedTarget = useRef<string | undefined>(undefined)
-  useEffect(() => setHeaderSlot(document.getElementById('reports-header-slot')), [])
+  useEffect(() => setHeaderSlot(document.getElementById('reports-header-slot')))
   useEffect(() => {
     if (!targetKey || appliedTarget.current === targetKey) return
     const q = data.find((q) => questionKey(q) === targetKey)

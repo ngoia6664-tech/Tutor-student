@@ -37,9 +37,9 @@
 
 /* Teacher scroll surfaces include portalled dialogs and nested reader lists. */
 :root[data-role="teacher"] {
-  --teacher-scroll-thumb: rgba(207, 185, 150, .45);
-  --teacher-scroll-hover: rgba(207, 185, 150, .7);
-  --teacher-scroll-active: rgba(207, 185, 150, .9);
+  --teacher-scroll-thumb: rgba(160, 168, 176, .42);
+  --teacher-scroll-hover: rgba(160, 168, 176, .68);
+  --teacher-scroll-active: rgba(160, 168, 176, .88);
 }
 :root[data-role="teacher"][data-theme="light"] {
   --teacher-scroll-thumb: rgba(113, 96, 78, .45);

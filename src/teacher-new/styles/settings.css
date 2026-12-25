@@ -123,8 +123,8 @@
 }
 
 .settings-preview.is-dark {
-  background: #201c16;
-  border-color: #635033;
+  background: #141618;
+  border-color: #2e3338;
 }
 
 .spv-sidebar {
@@ -140,8 +140,8 @@
 }
 
 .settings-preview.is-dark .spv-sidebar {
-  background: #243623;
-  border: 1px solid #4c5a3e;
+  background: #171a1d;
+  border: 1px solid #2c3136;
 }
 
 .spv-dot {
@@ -185,8 +185,8 @@
 }
 
 .settings-preview.is-dark .spv-header {
-  background: #282219;
-  border: 1px solid #635033;
+  background: #181b1e;
+  border: 1px solid #2e3338;
 }
 
 .spv-bar {
@@ -203,8 +203,8 @@
 
 .settings-preview.is-light .spv-bar { background: #d6be96; }
 .settings-preview.is-light .spv-chip { background: #256337; }
-.settings-preview.is-dark .spv-bar { background: #635033; }
-.settings-preview.is-dark .spv-chip { background: #91d18b; }
+.settings-preview.is-dark .spv-bar { background: #3b4249; }
+.settings-preview.is-dark .spv-chip { background: #6ec88e; }
 
 .spv-cards {
   flex: 1;
@@ -228,8 +228,8 @@
 }
 
 .settings-preview.is-dark .spv-card {
-  background: #2c251b;
-  border: 1px solid #635033;
+  background: #1c1f22;
+  border: 1px solid #2e3338;
 }
 
 .spv-line {
@@ -244,8 +244,8 @@
 
 .settings-preview.is-light .spv-line { background: #e3cfaf; }
 .settings-preview.is-light .spv-line.is-accent { background: #448a46; width: 64%; }
-.settings-preview.is-dark .spv-line { background: #4b3d29; }
-.settings-preview.is-dark .spv-line.is-accent { background: #91d18b; width: 64%; }
+.settings-preview.is-dark .spv-line { background: #32383e; }
+.settings-preview.is-dark .spv-line.is-accent { background: #6ec88e; width: 64%; }
 
 .settings-theme-foot {
   display: flex;

@@ -157,7 +157,7 @@ export function mockTeacherData(): TeacherData {
     }
   }
   // Mẫu: bài chưa sửa dùng chung 5 câu của lib4; sửa trong trình soạn hay sửa một câu thì bài đó có bộ câu riêng
-  const drafts = new Map<string, { lessonId: string | null; exercises: LibraryExercise[] }>()
+  const drafts = new Map<string, { lessonId: string | null; shuffle: boolean; exercises: LibraryExercise[] }>()
   const levels = new Map<string, Record<string, number> | null>()
   const questionsOf = (id: string): LibraryExercise[] => drafts.get(id)?.exercises ?? sampleExam
   const exercisesOf = (id: string) => questionsOf(id).map((e) => ({ ...e, max_score: levels.get(id)?.[e.id] ?? null }))
@@ -176,6 +176,7 @@ export function mockTeacherData(): TeacherData {
     const { dueDate, timeLimit } = assignmentTiming(id)
     return {
       id, title: item.title, type: item.type === 'Bài kiểm tra 15 phút / 1 tiết' ? 'classwork' : 'homework', isExam,
+      shuffle: drafts.get(id)?.shuffle ?? false,
       timeLimit: isExam ? timeLimit : '', dueDate, lessonId: drafts.get(id)?.lessonId ?? null, chapterId: item.chapterId ?? null, changeNote: '',
       questions: structuredClone(exercisesOf(id)).map(({ id: exerciseId, kind, question_md, options, correct, answer_md, method_md, max_score }) => ({
         id: exerciseId, kind, question_md, options: options ?? null, correct: correct ?? null,
@@ -212,7 +213,7 @@ export function mockTeacherData(): TeacherData {
     if (exercises.some((e) => 'max_score' in e)) {
       levels.set(id, exercises.some((e) => e.max_score != null) ? Object.fromEntries(exercises.map((e) => [e.id, e.max_score!])) : null)
     }
-    drafts.set(id, { lessonId: p.lesson_id, exercises: exercises.map(({ max_score: _, ...e }) => e) })
+    drafts.set(id, { lessonId: p.lesson_id, shuffle: p.shuffle, exercises: exercises.map(({ max_score: _, ...e }) => e) })
     timings.set(id, { dueDate: p.due_date ?? '', timeLimit: p.time_limit_minutes == null ? '' : String(p.time_limit_minutes) })
     const data = tracking.get(id)
     if (data) Object.assign(data, { title: p.title, dueDate: p.due_date ?? '' })
@@ -328,11 +329,14 @@ export function mockTeacherData(): TeacherData {
   }
   const notices = structuredClone(VERSION_NOTICES)
   const feedback = structuredClone(MOCK_FEEDBACK)
+  let linkedGoogle: string | null = null
   return {
     mode: 'mock',
     ...mockReviewExtras({ notices, feedback, queue: () => queue, nameOf: (id) => studentById.get(id)?.name }),
     ...treeActions,
     me: async () => ({ id: 'teacher-duyanh', name: 'Thầy Duy Anh', role: 'teacher' }),
+    googleLink: async () => ({ enabled: true, account: 'duyanh@truong.edu.vn', email: linkedGoogle, openOutside: null, returned: null }),
+    linkGoogle: async () => { linkedGoogle = 'thay.duyanh@gmail.com' },
     overview: async () => ({
       ...overview, pendingCount: queue.filter((row) => row.status === 'pending').length, questionReports: openReportRows(),
     }),
@@ -586,7 +590,8 @@ export function mockTeacherData(): TeacherData {
       if (!exercise || !sameReportedExercise(exercise, original)) throw new Error(STALE_QUESTION)
       const next = validateQuestionEdit({ exercise, questionNo: String(questions.indexOf(exercise) + 1) }, { question_md: exercise.question_md, ...structuredClone(edit) })
       const affectedCount = JSON.stringify(next.correct) === JSON.stringify(exercise.correct ?? null) ? 0 : workedCount(id)
-      drafts.set(id, { lessonId: drafts.get(id)?.lessonId ?? null, exercises: questions.map((e) => e === exercise ? { ...e, ...next } : e) })
+      drafts.set(id, { lessonId: drafts.get(id)?.lessonId ?? null, shuffle: drafts.get(id)?.shuffle ?? false,
+        exercises: questions.map((e) => e === exercise ? { ...e, ...next } : e) })
       return { affectedCount }
     },
     inbox: async () => ({
@@ -605,6 +610,7 @@ export function mockTeacherData(): TeacherData {
       const { questions, ...fields } = draft
       return storeDraft({
         id: null, title: `${fields.title} (bản sao)`, type: fields.type, is_exam: fields.isExam, due_date: null, change_note: null,
+        shuffle: fields.shuffle,
         time_limit_minutes: fields.timeLimit ? Number(fields.timeLimit) : null, lesson_id: fields.lessonId,
         chapter_id: chapters.find((c) => c.id === fields.chapterId)?.owner_id === 'teacher-duyanh' ? fields.chapterId : null,
         exercises: questions.map(({ maxScore, ...q }) => ({ ...q, id: null, max_score: maxScore })),

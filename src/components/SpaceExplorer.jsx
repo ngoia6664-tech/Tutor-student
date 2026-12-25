@@ -15,15 +15,9 @@ import { SYSTEMS } from '../lib/starSystems.js'
 import { findPlace, lockedMessage, placeAccess, PLACES, SOLAR_ID } from '../lib/telescope.js'
 import { LOOKS } from './panda/outfitLooks.jsx'
 import PlanetPortrait from './PlanetPortrait.jsx'
-import SpaceMusic from './SpaceMusic.jsx'
 import {
   getMusicChoice,
-  getMusicStatus,
-  canPlayNow,
   isMusicPlaying,
-  onMusicStatus,
-  pauseAllMusic,
-  playExternalMusic,
   playFocus,
   playPandaTalk,
   playWhoosh,
@@ -33,7 +27,7 @@ import {
   setSoundOn,
   setVolume,
   startAmbient,
-  startMusic,
+  stopAmbient,
   unlockAudio,
   useMusicPlaying,
 } from '../lib/spaceSound.js'
@@ -357,8 +351,8 @@ export default function SpaceExplorer({ onClose, initialPlace, onPlaceChange, ba
       space.removeEventListener('wheel', wheel)
       window.removeEventListener('keydown', key)
       root.classList.remove('space-exploring')
-      // Thoát: tắt dần mọi nguồn nhạc (YouTube tự gỡ cùng component), rồi treo AudioContext khi đã im
-      pauseAllMusic()
+      // Thoát: tắt dần tiếng vũ trụ, rồi treo AudioContext khi đã im
+      stopAmbient()
       releaseAudio()
       solar.style.setProperty('--tilt', saved.tilt)
       solar.style.setProperty('--turn', saved.turn)
@@ -467,46 +461,25 @@ export default function SpaceExplorer({ onClose, initialPlace, onPlaceChange, ba
   const settings = useSettings()
   const sound = settings.soundEffects || settings.music
   const volume = settings.musicVolume
-  // Nguồn nhạc nền: 'file' (mp3 trong app, Layout đã bắt đầu phát ngay trong cú bấm kính viễn vọng)
-  // → không có file thì 'youtube' → YouTube lỗi (chặn nhúng / mất mạng) thì 'synth' (tiếng vũ trụ tổng hợp)
-  const [musicMode, setMusicMode] = useState(() => (getMusicStatus() === 'missing' ? 'youtube' : 'file'))
-  useEffect(() => onMusicStatus((s) => s === 'missing' && setMusicMode((m) => (m === 'file' ? 'youtube' : m))), [])
   // Nút ▶ / ‖: trạng thái lấy từ âm thanh thật (lib/spaceSound), không tự đoán → không lệch khi điện thoại tự dừng nhạc
   const playing = useMusicPlaying()
   // Lần đầu mở kính viễn vọng trong phiên: hỏi có bật nhạc nền không (mặc định chưa phát)
   const [asking, setAsking] = useState(() => getMusicChoice() === null)
-  // iPhone chỉ cho YouTube phát khi chạm thẳng vào khung video, lệnh phát từ trang bị chặn:
-  // đã chọn bật nhạc mà 4 giây sau vẫn chưa có tiếng thì chuyển sang tiếng vũ trụ tổng hợp (AudioContext đã mở khóa trong cú bấm)
-  const fallback = useRef(0)
-  function watchYoutube() {
-    clearTimeout(fallback.current)
-    fallback.current = setTimeout(() => {
-      if (!isMusicPlaying() && getMusicChoice() === 'on' && canPlayNow()) musicFail()
-    }, 4000)
-  }
-  useEffect(() => {
-    if (musicMode === 'youtube' && getMusicChoice() === 'on') watchYoutube()
-    return () => clearTimeout(fallback.current)
-  }, [musicMode])
   // Gọi trong cú bấm: điện thoại chỉ cho phát tiếng bắt đầu từ thao tác người dùng
   function playMusic() {
     setMusicChoice('on')
     unlockAudio()
-    if (musicMode === 'file') startMusic()
-    else if (musicMode === 'youtube') {
-      playExternalMusic()
-      watchYoutube()
-    } else startAmbient()
+    startAmbient()
   }
   function toggleMusic() {
     setAsking(false)
     if (playing) {
       setMusicChoice('off')
-      pauseAllMusic(0.15)
+      stopAmbient()
     } else playMusic()
   }
   // Đã chọn bật nhạc: mở là phát, không cần bấm ▶. Layout đã phát trong cú bấm kính viễn vọng (bắt buộc với iPhone);
-  // gọi lại ở đây phòng khi nhạc bị dừng ngay lúc mở (vd. StrictMode lúc dev chạy cleanup một lần → pauseAllMusic)
+  // gọi lại ở đây phòng khi nhạc bị dừng ngay lúc mở (vd. StrictMode lúc dev chạy cleanup một lần → stopAmbient)
   useEffect(() => {
     if (getMusicChoice() === 'on' && settings.music && !isMusicPlaying()) playMusic()
   }, [])
@@ -524,10 +497,6 @@ export default function SpaceExplorer({ onClose, initialPlace, onPlaceChange, ba
   }
   function changeVolume(v) {
     setVolume(v)
-  }
-  function musicFail() {
-    setMusicMode('synth')
-    if (canPlayNow() && getMusicChoice() === 'on') startAmbient()
   }
   const [factIdx, setFactIdx] = useState(-1)
   const bubbleRef = useRef(null)
@@ -631,8 +600,6 @@ export default function SpaceExplorer({ onClose, initialPlace, onPlaceChange, ba
           </div>
         </div>
       )}
-
-      {musicMode === 'youtube' && <SpaceMusic volume={volume} enabled={settings.music} onFail={musicFail} />}
 
       {sys && <AltSolar sys={sys} host={spaceEl} />}
 

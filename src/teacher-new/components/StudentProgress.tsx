@@ -76,7 +76,7 @@ function ScoreLine({ entries }: { entries: ScoreEntry[] }) {
           style={{ left: `${x(focusIdx)}%`, top: top(focusEntry.score) }}
         />
       )}
-      <ol aria-label="Điểm các bài đã chấm, theo ngày nộp">
+      <ol aria-label="Điểm các bài đã chấm, theo ngày nộp" style={{ ['--sp-n' as string]: entries.length }}>
         {entries.map((e, i) => {
           const delay = entries.length > 1 ? (i / (entries.length - 1)) * 0.95 : 0
           return <li key={`${e.assignmentId}-${i}`}>

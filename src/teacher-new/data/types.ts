@@ -1,6 +1,6 @@
 /**
  * src/data/types.ts
- * Kiểu dữ liệu chính xác theo CSDL Supabase app thật (Study with Duy Anh / Multi-teacher).
+ * Kiểu dữ liệu chính xác theo CSDL Supabase app thật (Danlora / Multi-teacher).
  * Nguồn tham chiếu: supabase/schema.sql & D:/wt/multi-teacher/AI/CLAUDE/ANTIGRAVITY_DASHBOARD_ALIGN.md
  */
 

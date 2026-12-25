@@ -12,6 +12,7 @@ import { examAnswersOpen, examEffectivePublishAt, examExtend, examRoster, examSa
 import { addRecipients, fetchRecipients, setRecipients } from '../recipients.js'
 import { createGroup, deleteGroup, fetchGroupRows, fetchStudents, moveStudent, newGroupCode, removeStudentFromClass, renameGroup, updateGroupNote } from '../students.js'
 import { errMsg, requireRows } from '../errors.js'
+import { googleEmail, googleEnabled, isEmbeddedBrowser, linkGoogle, loginLink, readGoogleReturn } from '../googleAuth.js'
 import { maxScores, questionLabels } from '../exam.js'
 import { REPORTS_CHANGED } from '../reports.js'
 import { isAppProject, isUnassignEnabled } from './access'
@@ -45,7 +46,7 @@ import {
   type StreakRow,
   type VersionUpdateRow,
 } from './map'
-import { cleanClassName, settledValue, subjectName, type AssignmentEditLock, type AssignmentTrackingData, type LibraryExercise, type LibraryKind, type Me, type QuestionEdit, type QuestionReport, type RealTeacherData, type ReportedQuestion } from './index'
+import { cleanClassName, settledValue, subjectName, type AssignmentEditLock, type AssignmentTrackingData, type GoogleLink, type LibraryExercise, type LibraryKind, type Me, type QuestionEdit, type QuestionReport, type RealTeacherData, type ReportedQuestion } from './index'
 
 const sb = () => {
   if (!supabase) throw new Error('Thiếu cấu hình Supabase (.env).')
@@ -373,10 +374,11 @@ async function saveReportedExercise(staff: Me, original: ReportedQuestion, edit:
 
 async function readAssignment(id: string) {
   const row = unwrap(await sb().from('assignments')
-    .select('id, title, type, is_exam, time_limit_minutes, due_date, lesson_id, chapter_id, owner_id, superseded_at, chapter:chapters(owner_id), lesson:lessons(superseded_at), exercises(*, answer_keys(correct, answer_md, method_md))')
+    .select('*, chapter:chapters(owner_id), lesson:lessons(superseded_at), exercises(*, answer_keys(correct, answer_md, method_md))')
     .eq('id', id).order('sort_order', { referencedTable: 'exercises' }).order('id', { referencedTable: 'exercises' }).maybeSingle()
     .overrideTypes<{
       id: string; title: string; type: 'homework' | 'classwork'; is_exam: boolean; time_limit_minutes: number | null; due_date: string | null
+      shuffle?: boolean
       lesson_id: string | null; chapter_id: string | null; owner_id: string | null; superseded_at: string | null
       chapter: { owner_id: string | null } | null; lesson: { superseded_at: string | null } | null
       exercises: (ReportExerciseRow & { max_score?: number | null })[]
@@ -402,7 +404,7 @@ async function loadAssignmentEditor(id: string | null, staff: Me): Promise<Assig
   const publish = Boolean(version?.will_version)
   return {
     draft: {
-      id, title: row.title, type: row.type, isExam: !!row.is_exam,
+      id, title: row.title, type: row.type, isExam: !!row.is_exam, shuffle: row.shuffle === true,
       timeLimit: row.time_limit_minutes == null ? '' : String(row.time_limit_minutes), dueDate: row.due_date || '',
       lessonId: row.lesson_id, chapterId: row.chapter_id, changeNote: '',
       questions: row.exercises.map((e) => {
@@ -427,6 +429,7 @@ export function realTeacherData(): RealTeacherData {
   const unassignEnabled = isUnassignEnabled(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_C3_5_UNASSIGN)
   let roster: { uid: string; pending: ReturnType<typeof loadRosterRows> } | null = null
   let versions: { uid: string; pending: ReturnType<typeof versionUpdates> } | undefined
+  let googleReturned: GoogleLink['returned'] = null
   let staffRead: { uid: string; pending: ReturnType<typeof requireStaff> } | undefined
   /** Các phần tải cùng lúc khi mở trang dùng chung một lần đọc hồ sơ; xong là bỏ, lần sau đọc lại quyền. */
   async function sharedStaff() {
@@ -453,6 +456,11 @@ export function realTeacherData(): RealTeacherData {
     return staff
   }
   async function sendAssignment(staff: Me, p: Record<string, unknown>): Promise<string> {
+    if (p.shuffle === true) {
+      const { error } = await sb().from('assignments').select('shuffle').limit(0)
+      if (error?.code === '42703') throw new Error('Máy chủ chưa hỗ trợ trộn đề. Hãy tắt trộn đề để lưu bài.')
+      if (error) throw error
+    }
     if (await myId() !== staff.id) throw new Error(STALE_SESSION)
     const id = unwrap(await sb().rpc('save_assignment', { p }))
     if (!id) throw new Error('Máy chủ chưa xác nhận đã lưu bài. Hãy tải lại Kho để kiểm tra.')
@@ -523,6 +531,25 @@ export function realTeacherData(): RealTeacherData {
       if (!me) throw new Error('Phiên đăng nhập đã hết, hãy đăng nhập lại.')
       return me
     },
+    async googleLink() {
+      // Địa chỉ quay về nằm ở trang ngoài, giao diện này chạy trong iframe cùng nguồn
+      const page = window.top!
+      const back = readGoogleReturn(page.location.href)
+      if (back?.linking) {
+        googleReturned = { error: back.error }
+        page.history.replaceState(page.history.state, '', back.path)
+      }
+      const [{ data }, enabled] = await Promise.all([sb().auth.getSession(), googleEnabled()])
+      const email = enabled ? await googleEmail() : null
+      return {
+        enabled,
+        account: data.session?.user.email ?? null,
+        email,
+        openOutside: isEmbeddedBrowser() ? loginLink() : null,
+        returned: email && googleReturned ? { error: null } : googleReturned,
+      }
+    },
+    linkGoogle,
     async roster() {
       const r = await rosterRows()
       return toRoster(r.rows, r.groups, r.recs, r.streaks)
@@ -1031,6 +1058,7 @@ export function realTeacherData(): RealTeacherData {
       const row = await readAssignment(id)
       return sendAssignment(staff, {
         id: null, title: `${row.title} (bản sao)`, type: row.type, is_exam: !!row.is_exam, time_limit_minutes: row.time_limit_minutes, due_date: null,
+        shuffle: row.shuffle === true,
         // Chủ đề kho khác và bài giảng bản cũ: máy chủ không cho gắn, để trống.
         chapter_id: canEditOwned(row.chapter, staff) ? row.chapter_id : null,
         lesson_id: row.lesson && !row.lesson.superseded_at ? row.lesson_id : null,

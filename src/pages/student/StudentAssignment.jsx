@@ -6,6 +6,7 @@ import { useAsync } from '../../lib/useAsync.js'
 import { formatDate, formatDateTime, formatScore } from '../../lib/format.js'
 import { loadSubmissionImages } from '../../lib/submissions.js'
 import { autoSummary } from '../../lib/assignments.js'
+import { shuffleExercises } from '../../lib/shuffle.js'
 import { clockText, groupExercises, hasCurrentAnswerContent, minutesUsed, questionLabels } from '../../lib/exam.js'
 import { loadMarks } from '../../lib/marks.js'
 import { loadMyReports } from '../../lib/reports.js'
@@ -170,8 +171,11 @@ export default function StudentAssignment() {
     // Chấm trước giờ công bố: RLS giấu dòng thật, máy chủ trả dòng thay thế như bài chưa chấm
     const heldRec = !visibleRec && prePublishCommon ? (await myHeldRecipients()).find((row) => row.assignment_id === id) : null
     const rec = visibleRec ?? heldRec
-    const loadExercises = () => supabase.from('exercises').select('id, sort_order, kind, question_md, options')
-      .eq('assignment_id', id).order('sort_order').then(unwrap)
+    const loadExercises = () => {
+      const query = supabase.from('exercises').select('id, sort_order, kind, question_md, options')
+        .eq('assignment_id', id).order('sort_order')
+      return (assignment?.shuffle ? query.order('id') : query).then(unwrap)
+    }
     if (!rec) {
       // Máy chủ chưa dán SQL SUA-2312: không có dòng thay thế, my_exam_status vẫn trả mốc giờ công bố
       if (prePublishCommon) {
@@ -364,6 +368,7 @@ export default function StudentAssignment() {
           <h1>{data.assignment?.title || 'Bài kiểm tra chung'}</h1>
           {examLabel && <span className="badge">{examLabel}</span>}
           <PendingExamReceipt exercises={data.exercises} answers={data.answers} publishAt={examStatus.answers_publish_at} submittedAt={examStatus.submitted_at} />
+          {data.assignment?.shuffle && <ShuffleReviewNote />}
         </div>
         <SubmittedElsewhereNotice visible={!!elsewhereNote} message={elsewhereNote} />
       </div>
@@ -577,7 +582,12 @@ export function useExamClock(assignmentId, initialStarted, limitMinutes, examSta
 function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, attempt, retry = false }) {
   // Đang làm bài: khóa chế độ ngắm vũ trụ, gấu ngồi đợi. Nộp xong (sang ReviewView) tự mở khóa
   useStudyLock()
-  const { rec, assignment: a, exercises } = data
+  const { rec, assignment: a } = data
+  const exercises = useMemo(() => {
+    if (!a.shuffle || retry) return data.exercises
+    const shuffled = shuffleExercises(data.exercises, a.id, studentId, !!a.is_exam)
+    return groupExercises(shuffled, !!a.is_exam).flatMap(({ items }) => items.map(({ ex }) => ex))
+  }, [a.id, a.is_exam, a.shuffle, data.exercises, studentId, retry])
   // Mở bài chưa nộp để làm = đang học chủ đề của bài này (lưu làm chủ đề đang học, lỗi thì bỏ qua)
   const studyId = useStudyChapterId()
   useEffect(() => {
@@ -805,9 +815,9 @@ function draftName(c, reopened = false) {
   return DRAFT_FROM[c.from]
 }
 // Câu trả lời viết gọn để so các bản ("" = chưa làm)
-function answerText(value) {
+function answerText(value, ex) {
   if (!value || typeof value !== 'object') return value ? String(value) : ''
-  if (value.choice) return `chọn ${value.choice}`
+  if (value.choice) return `chọn ${ex?.options?.find((o) => o.label === value.choice)?.displayLabel ?? value.choice}`
   if (value.text != null) return String(value.text).trim()
   if (value.blanks) return Object.entries(value.blanks).filter(([, s]) => s?.trim()).map(([id, s]) => `${id}) ${s.trim()}`).join('; ')
   if (value.tf) return Object.entries(value.tf).map(([id, b]) => `${id} ${b ? 'Đúng' : 'Sai'}`).join('; ')
@@ -835,7 +845,7 @@ function countDraftProgress(exercises, answers) {
 export function DraftChoice({ choices, exercises, labels, timeUp, reopened = false, onPick }) {
   const [compare, setCompare] = useState(false)
   const label = (ex) => labels?.[ex.id] || exercises.indexOf(ex) + 1
-  const differ = exercises.filter((ex) => new Set(choices.map((c) => answerText(c.answers?.[ex.id]))).size > 1)
+  const differ = exercises.filter((ex) => new Set(choices.map((c) => answerText(c.answers?.[ex.id], ex))).size > 1)
   // Chỉ hiện dòng trấn an "Bài em đã nộp rồi không bao giờ mất" khi trong danh sách thực sự có bản start đã nộp lần trước
   const hasSubmittedStart = choices.some((c) => c.from === 'start' && c.count > 0)
   return (
@@ -870,7 +880,7 @@ export function DraftChoice({ choices, exercises, labels, timeUp, reopened = fal
             </div>
             {compare && (
               <ul className="small" style={{ margin: '0.2rem 0 0', whiteSpace: 'pre-wrap' }}>
-                {differ.map((ex) => <li key={ex.id}>Câu {label(ex)}: {answerText(c.answers?.[ex.id]) || '(chưa làm)'}</li>)}
+                {differ.map((ex) => <li key={ex.id}>Câu {label(ex)}: {answerText(c.answers?.[ex.id], ex) || '(chưa làm)'}</li>)}
               </ul>
             )}
           </div>
@@ -1036,6 +1046,10 @@ function PendingExamReceipt({ exercises, answers, publishAt, submittedAt }) {
 }
 
 // Đã nộp: kết quả tự chấm, đáp án, phương pháp giải, điểm của giáo viên
+function ShuffleReviewNote() {
+  return <p className="muted small">Đề của em đã được trộn. Phần xem lại theo thứ tự gốc của thầy cô.</p>
+}
+
 // view: 0 = lần nộp chính thức, n = lần làm lại thứ n (chỉ đổi câu trả lời / số câu đúng đang hiện)
 function ReviewView({ data, studentId, view, setView, onRetry }) {
   const { rec, assignment: a, exercises, keys, images, retries, examStatus } = data
@@ -1050,6 +1064,7 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
 
   return (
     <>
+      {a.shuffle && <ShuffleReviewNote />}
       {prePublishCommon
         ? <PendingExamReceipt exercises={exercises} answers={answers} publishAt={examStatus.answers_publish_at} submittedAt={rec.submitted_at ?? examStatus.submitted_at} />
         : <ResultProgress exercises={exercises} answers={answers} labels={questionLabels(exercises, isExam)} notes={notes} />}

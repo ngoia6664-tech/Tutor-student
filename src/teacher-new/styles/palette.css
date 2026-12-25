@@ -251,7 +251,7 @@
 }
 
 :root[data-theme="dark"] .ov-metric-flat-item.is-report-urgent strong {
-  color: #fff1d2 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .ov-metric-flat-item.is-report-urgent .ov-flat-num-row span {
@@ -296,8 +296,9 @@
 
 /* Dark mode for urgent report task row */
 :root[data-theme="dark"] .ov-task-row.is-urgent-report {
-  background: #2e1d20 !important;
-  border: 1px solid #5c343b !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid #e11d48 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
 }
 
@@ -307,7 +308,7 @@
 }
 
 :root[data-theme="dark"] .ov-task-row.is-urgent-report .ov-urgent-title {
-  color: #fff1d2 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .ov-task-row.is-urgent-report .ov-urgent-pill {
@@ -376,11 +377,11 @@
 }
 
 :root[data-theme="dark"] .reports-header-panel.has-open-reports .reports-header-title {
-  color: #fff1d2 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .reports-header-panel.has-open-reports .reports-header-desc {
-  color: #cfb996 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .reports-header-panel.has-open-reports .reports-alert-pill {
@@ -397,15 +398,15 @@
 
 :root[data-theme="dark"] .reports-tabs button.is-done-tab:not(.is-active),
 :root[data-theme="dark"] .reports-tabs button.is-open-tab:not(.is-active) {
-  background: #251f17 !important;
-  color: #cfb996 !important;
-  border-color: #55432b !important;
+  background: var(--surface) !important;
+  color: var(--muted) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .reports-tabs button.is-done-tab.is-active {
-  background: #34432a !important;
-  color: #b7dc83 !important;
-  border-color: #6e8c47 !important;
+  background: var(--positive-bg) !important;
+  color: var(--positive) !important;
+  border-color: var(--positive-border) !important;
 }
 
 /* 4. Thẻ câu hỏi và chi tiết đồ thị trang Báo lỗi đề */
@@ -416,8 +417,8 @@
 }
 
 :root[data-theme="dark"] .report-item-card.is-open-report {
-  background: #282219 !important;
-  border: 1px solid #55432b !important;
+  background: var(--cream) !important;
+  border: 1px solid var(--border) !important;
   border-left: 4px solid #fb7185 !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
 }
@@ -896,43 +897,45 @@ textarea {
 }
 
 :root[data-theme="dark"] {
-  --bg: #201c16;
-  --cream: #282219;
-  --surface: #2c251b;
-  --surface-soft: #352d20;
-  --ink: #fff1d2;
-  --muted: #cfb996;
-  --green: #2b6037;
-  --green-dark: #b7dc83;
-  --mint: #34432a;
-  --border: #635033;
-  --border-strong: #a78853;
-  --surface2: #3c3325;
-  --green-light: #91d18b;
-  --teal-accent: #b7dc83;
-  --amber: #f3c86a;
-  --positive: #b7dc83;
-  --positive-bg: #34432a;
-  --positive-border: #6e8c47;
-  --warning-bg: #4b371b;
-  --warning-border: #a97c2b;
-  --danger: #ffb09a;
-  --danger-bg: #4d2b20;
-  --danger-border: #b06b49;
-  --info: #e0cda3;
-  --info-bg: #3b352a;
-  --info-border: #83714e;
-  --sidebar-bg: #202a1f;
-  --sidebar-shade: #1b241c;
-  --sidebar-border: #706339;
-  --term-bg: #372c1d;
-  --term-ink: #ffe6a6;
-  --term-muted: #d5bd96;
-  --chart-line: #91d18b;
-  --accent-rgb: 145, 185, 101;
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.1), 0 6px 18px -4px rgba(0, 0, 0, 0.18);
-  --progress-fill: #81b574;
-  --term-glow: rgba(219, 176, 85, 0.2);
+  --bg: #141618;
+  --cream: #181b1e;
+  --surface: #1c1f22;
+  --surface-soft: #22262a;
+  --ink: #f3f4f6;
+  --muted: #a0a8b0;
+  --green: #2d7348;
+  --green-dark: #88d1a1;
+  --mint: #1d2f24;
+  --border: #2e3338;
+  --border-strong: #454c54;
+  --surface2: #282d32;
+  --green-light: #6ec88e;
+  --teal-accent: #88d1a1;
+  --amber: #f4cd87;
+  --positive: #88d1a1;
+  --positive-bg: #1d2f24;
+  --positive-border: #3a694b;
+  --warning-bg: #2e2618;
+  --warning-border: #80632c;
+  --danger: #ffa69e;
+  --danger-bg: #321d1e;
+  --danger-border: #854347;
+  --info: #b8c7d9;
+  --info-bg: #1d252e;
+  --info-border: #3c4f63;
+  --sidebar-bg: #171a1d;
+  --sidebar-shade: #121517;
+  --sidebar-ink: #f1f3f5;
+  --sidebar-muted: #a0a8b0;
+  --sidebar-border: #2c3136;
+  --term-bg: #23272b;
+  --term-ink: #f4cd87;
+  --term-muted: #a6aeb6;
+  --chart-line: #6ec88e;
+  --accent-rgb: 110, 200, 142;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.22), 0 8px 20px -4px rgba(0, 0, 0, 0.32);
+  --progress-fill: #3d9960;
+  --term-glow: rgba(237, 187, 107, 0.16);
 }
 
 .preview-thumb {
@@ -993,6 +996,16 @@ textarea {
 .btn-primary:hover {
   background: linear-gradient(135deg, var(--green-dark) 0%, var(--green-dark) 100%);
   box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.35);
+}
+
+/* Bản tối: --green-dark là màu sáng, chỉ hợp làm chữ */
+:where(:root[data-theme="dark"]) .btn-primary:hover {
+  background: color-mix(in srgb, var(--green) 82%, #000000);
+}
+
+:root[data-theme="dark"] .feedback-choice-card.is-selected .choice-checkbox,
+:root[data-theme="dark"] .custom-check-box-wrapper input[type='checkbox']:checked + .custom-check-box-indicator {
+  background: var(--green);
 }
 
 .kpi-card.is-gold {
@@ -1581,13 +1594,13 @@ textarea {
 
 /* Dark Mode Hover cho Kho tài liệu */
 :root[data-theme="dark"] .lib-table tbody tr td {
-  background: #282219;
-  border-color: #55432b !important;
+  background: var(--cream);
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .lib-table tbody tr:hover td {
-  background: #362c1f !important;
-  border-color: var(--positive, #b7dc83) !important;
+  background: var(--surface2) !important;
+  border-color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .lib-table tbody tr:hover {
@@ -1595,7 +1608,7 @@ textarea {
 }
 
 :root[data-theme="dark"] .lib-table tbody tr:hover .lib-item-title {
-  color: var(--positive, #b7dc83) !important;
+  color: var(--positive) !important;
 }
 
 .lib-mobile-sheet-backdrop {
@@ -1851,29 +1864,29 @@ textarea::placeholder {
 
 /* --- 1. LỊCH DẠY (SCHEDULE) --- */
 :root[data-theme="dark"] .schedule-day-card {
-  background: #251f17;
-  border-color: #55432b;
+  background: var(--surface);
+  border-color: var(--border);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 :root[data-theme="dark"] .schedule-day-card.is-today {
-  border-color: #b7dc83;
-  box-shadow: 0 0 0 1px #b7dc83, 0 3px 12px rgba(0, 0, 0, 0.35);
+  border-color: var(--positive);
+  box-shadow: 0 0 0 1px var(--positive), 0 3px 12px rgba(0, 0, 0, 0.35);
 }
 
 :root[data-theme="dark"] .sc-day-count-badge {
   background: rgba(183, 220, 131, 0.18);
-  color: #b7dc83;
+  color: var(--positive);
   border: 1px solid rgba(183, 220, 131, 0.35);
 }
 
 :root[data-theme="dark"] .sc-head-pager-group {
-  background: #2e261d;
-  border-color: #5c4930;
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
 }
 
 :root[data-theme="dark"] .sc-head-page-btn {
-  color: #fff1d2;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-head-page-btn:hover:not(:disabled) {
@@ -1882,31 +1895,31 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .sc-head-page-text {
-  color: #b7dc83;
+  color: var(--positive);
 }
 
 /* Thẻ ca dạy thu gọn trong bảng lịch */
 :root[data-theme="dark"] .sc-slot-compact {
-  background: #2e261d;
-  border-color: #5c4930;
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
 :root[data-theme="dark"] .sc-slot-compact:hover {
-  background: #382e20;
-  border-color: #b7dc83;
+  background: var(--surface2);
+  border-color: var(--positive);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
 }
 
 /* SỬA LỖI NẶNG: Thẻ ca dạy trùng giờ không bị nền trắng chữ trắng */
 :root[data-theme="dark"] .sc-slot-compact.is-conflict {
-  background: #3e221b !important;
+  background: var(--danger-bg) !important;
   border-color: #ef4444 !important;
   box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.4), 0 2px 8px rgba(239, 68, 68, 0.2) !important;
 }
 
 :root[data-theme="dark"] .sc-slot-compact.is-conflict:hover {
-  background: #492820 !important;
+  background: #40262a !important;
   border-color: #f87171 !important;
 }
 
@@ -1930,44 +1943,44 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .pill.sc-mini-status.is-warn {
-  background: #382405 !important;
-  color: #fde047 !important;
-  border: 1px solid #ca8a04 !important;
+  background: var(--warning-bg) !important;
+  color: var(--amber) !important;
+  border: 1px solid var(--warning-border) !important;
 }
 
 /* Chữ chi tiết trong ca học */
 :root[data-theme="dark"] .sc-compact-time {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-compact-class strong {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-compact-room {
-  color: #cfb996;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .sc-compact-topic {
-  color: #faeed7;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-student-count-chip {
   background: rgba(183, 220, 131, 0.18);
-  color: #b7dc83;
+  color: var(--positive);
   border: 1px solid rgba(183, 220, 131, 0.35);
 }
 
 /* Thanh phân trang mini chân thẻ ngày */
 :root[data-theme="dark"] .sc-day-pager {
-  background: #251f17;
-  border-top: 1px dashed #5c4930;
+  background: var(--surface);
+  border-top: 1px dashed var(--border-strong);
 }
 
 :root[data-theme="dark"] .sc-pager-btn {
-  background: #2e261d;
-  border-color: #5c4930;
-  color: #fff1d2;
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-pager-btn:hover:not(:disabled) {
@@ -1977,50 +1990,50 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .sc-day-pager-text {
-  color: #fff1d2;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-day-pager-text strong {
-  color: #b7dc83;
+  color: var(--positive);
 }
 
 :root[data-theme="dark"] .sc-pager-total {
-  color: #cfb996;
+  color: var(--muted);
 }
 
 /* Modal Chi tiết ca dạy */
 :root[data-theme="dark"] .sc-detail-modal {
-  background: #251f17;
-  border-color: #5c4930;
+  background: var(--surface);
+  border-color: var(--border-strong);
 }
 
 :root[data-theme="dark"] .sc-detail-topic-box {
-  background: #2e261d;
-  border-color: #5c4930;
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
 }
 
 :root[data-theme="dark"] .sc-detail-topic-label {
-  color: #f3c86a;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .sc-detail-topic-text {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-conflict-box-detail {
-  background: #3e221b;
+  background: var(--danger-bg);
   border-color: #ef4444;
   color: #fca5a5;
 }
 
 :root[data-theme="dark"] .sc-info-pill {
-  background: #2e261d;
-  border-color: #5c4930;
-  color: #fff1d2;
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .sc-detail-footer {
-  border-top-color: #5c4930;
+  border-top-color: var(--border-strong);
 }
 
 /* --- 2. CHẤM BÀI (GRADING) --- */
@@ -2033,37 +2046,37 @@ textarea::placeholder {
 
 /* Cột giữa: Câu hỏi và So sánh đáp án */
 :root[data-theme="dark"] .grading-q-card {
-  background: #272119;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .grading-q-head h4 {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .grading-q-type-badge {
-  background: #352d20;
-  color: #d1bea1;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .grading-q-prompt {
-  color: #faeed7;
+  color: var(--ink);
 }
 
 /* Hộp Bài làm của học sinh */
 :root[data-theme="dark"] .q-answer-box.is-student {
-  background: #201c16;
-  border-color: #5c4930;
+  background: var(--bg);
+  border-color: var(--border-strong);
 }
 
 :root[data-theme="dark"] .q-answer-box.is-student .q-box-caption {
-  color: #f3c86a !important;
+  color: var(--muted) !important;
   font-weight: 700;
 }
 
 :root[data-theme="dark"] .q-answer-box.is-student .q-box-content {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 /* Hộp Đáp án đúng (Sửa lỗi chữ xanh đen #166534 khó nhìn) */
@@ -2083,17 +2096,17 @@ textarea::placeholder {
 
 /* Ô nhập điểm câu */
 :root[data-theme="dark"] .q-score-editor {
-  color: #d1bea1;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .q-score-editor input {
-  background: #1c1813;
-  border-color: #5c4930;
-  color: #fff7e9;
+  background: var(--bg);
+  border-color: var(--border-strong);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .q-score-editor input:focus {
-  border-color: #b7dc83;
+  border-color: var(--positive);
   box-shadow: 0 0 0 2px rgba(183, 220, 131, 0.3);
 }
 
@@ -2104,101 +2117,101 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .grading-total-label {
-  color: #f3c86a;
+  color: var(--muted);
   font-weight: 800;
 }
 
 :root[data-theme="dark"] .grading-big-score {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .grading-max-score {
-  color: #d1bea1;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .grading-detail-box {
-  background: #272119;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .grading-detail-title {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .grading-modal-trigger {
-  color: #f3c86a;
+  color: var(--positive);
 }
 
 :root[data-theme="dark"] .grading-section-row {
-  border-color: #443622;
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .grading-sec-info strong {
-  color: #fff1d2;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .grading-sec-info small {
-  color: #d1bea1;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .grading-sec-score strong {
-  color: #b7dc83;
+  color: var(--positive);
 }
 
 :root[data-theme="dark"] .grading-sec-score span {
-  color: #d1bea1;
+  color: var(--muted);
 }
 
 /* Khung nhận xét giáo viên */
 :root[data-theme="dark"] .grading-feedback-box {
-  background: #272119;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .grading-feedback-label strong {
-  color: #fff7e9;
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .grading-feedback-input {
-  background: #1c1813;
-  border-color: #55432b;
-  color: #fff7e9;
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .grading-feedback-input:focus {
-  border-color: #b7dc83;
+  border-color: var(--positive);
 }
 
 /* Modal Bảng điểm chi tiết */
 :root[data-theme="dark"] .matrix-detail-modal {
-  background: #251f17;
-  border-color: #55432b;
-  color: #fff1d2;
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .matrix-detail-modal .modal-header {
-  border-bottom-color: #55432b;
+  border-bottom-color: var(--border);
 }
 
 :root[data-theme="dark"] .matrix-q-card {
-  background: #2e261d;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .matrix-preview-frame {
-  background: #201c16;
-  border-color: #55432b;
+  background: var(--bg);
+  border-color: var(--border);
 }
 
 :root[data-theme="dark"] .matrix-preview-footer-bar {
-  background: #272119;
-  border-top-color: #55432b;
+  background: var(--surface-soft);
+  border-top-color: var(--border);
 }
 
 :root[data-theme="dark"] .matrix-q-score-static-pill {
   background: rgba(183, 220, 131, 0.2);
   border-color: rgba(183, 220, 131, 0.4);
-  color: #b7dc83;
+  color: var(--positive);
 }
 
 /* ==========================================================================
@@ -2213,7 +2226,7 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .review-hero-score-title {
-  color: #f3c86a !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-score-huge {
@@ -2222,7 +2235,7 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .review-score-max {
-  color: #dcc7a8 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-progress-track {
@@ -2239,8 +2252,8 @@ textarea::placeholder {
 
 /* 3 Thẻ chỉ số phẳng: Độ chính xác, Cần lưu ý, Thời gian làm bài */
 :root[data-theme="dark"] .review-metric-card {
-  background: #2a2218 !important;
-  border-color: #4f3d29 !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .review-metric-card.is-correct .review-metric-card-head {
@@ -2252,33 +2265,33 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .review-metric-card.is-warning .review-metric-card-head {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .review-metric-card.is-warning .review-metric-card-val {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .review-metric-card.is-time .review-metric-card-head {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-metric-card.is-time .review-metric-card-val {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 /* Thẻ Huy hiệu bài thi dạng Label trong Review Mode */
 :root[data-theme="dark"] .review-badges-box {
-  background: #2a2218 !important;
-  border-color: #4f3d29 !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .review-badges-title-row {
-  color: #f3c86a !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-badges-list .small.muted {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-badge-pill.is-gold {
@@ -2307,14 +2320,14 @@ textarea::placeholder {
 
 /* Cụm 2 nút hành động ở chân cột trái: Xuất PDF & Sửa điểm */
 :root[data-theme="dark"] .review-action-stack .btn-secondary {
-  background: #2c2419 !important;
-  border-color: #55432b !important;
-  color: #fff7e9 !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .review-action-stack .btn-secondary:hover {
-  background: #3b3021 !important;
-  border-color: #7b623d !important;
+  background: var(--surface2) !important;
+  border-color: var(--border-strong) !important;
   color: #fff !important;
 }
 
@@ -2332,41 +2345,41 @@ textarea::placeholder {
 
 /* Lời phê của thầy/cô (Cột phải) */
 :root[data-theme="dark"] .review-feedback-quote-box {
-  background: #272119 !important;
-  border-color: #55432b !important;
-  border-left: 4px solid #b7dc83 !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
+  border-left: 4px solid var(--positive) !important;
 }
 
 :root[data-theme="dark"] .quote-head {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .quote-text {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 /* Khối các phần cấu trúc đề THPT */
 :root[data-theme="dark"] .review-thpt-section-card {
-  background: #272119 !important;
-  border-color: #55432b !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .review-thpt-section-card:hover {
-  background: #332a1f !important;
-  border-color: #b7dc83 !important;
+  background: var(--surface2) !important;
+  border-color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .review-sec-title {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .review-sec-info small {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .review-sec-score-badge {
-  background: #352d20 !important;
-  border-color: #5c4930 !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border-strong) !important;
   color: #a3e635 !important;
 }
 
@@ -2377,18 +2390,18 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .review-view-detail-btn {
-  color: #f3c86a !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .review-view-detail-btn:hover {
-  background: rgba(243, 200, 106, 0.15) !important;
-  color: #fef08a !important;
+  background: var(--surface2) !important;
+  color: var(--positive) !important;
 }
 
 /* --- KHUNG NHẬN XÉT SƯ PHẠM & CỤM HUY HIỆU ĐÁNH GIÁ NHANH (QUICK EVAL TAGS) --- */
 :root[data-theme="dark"] .smart-comment-box {
-  background: #252018 !important;
-  border-color: #55432b !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .smart-comment-box:focus-within {
@@ -2397,7 +2410,7 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .smart-comment-title {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .smart-suggest-btn {
@@ -2412,31 +2425,31 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .smart-textarea {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .smart-textarea::placeholder {
-  color: #8a7862 !important;
+  color: var(--muted) !important;
 }
 
 :root[data-theme="dark"] .smart-comment-footer {
-  border-top: 1px dashed #55432b !important;
+  border-top: 1px dashed var(--border) !important;
 }
 
 :root[data-theme="dark"] .smart-comment-footer .small.muted {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 /* Các nút huy hiệu đánh giá nhanh (Quick Eval Badges) - KHẮC PHỤC TRIỆT ĐỂ LỖI TƯƠNG PHẢN */
 :root[data-theme="dark"] .smart-eval-tag {
-  background: #2b2319 !important;
-  border: 1px solid #55432b !important;
-  color: #e5d5be !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .smart-eval-tag:hover {
-  background: #382c1f !important;
-  border-color: #785e3c !important;
+  background: var(--surface2) !important;
+  border-color: var(--border-strong) !important;
 }
 
 /* Tag Xuất sắc: Nền than hổ phách, chữ vàng tươi rực rỡ, icon sáng */
@@ -2518,23 +2531,23 @@ textarea::placeholder {
 
 /* Card Tổng (is-neutral) - SỬA LỖI CHỮ ĐEN TRÊN NỀN TỐI */
 :root[data-theme="dark"] .metric-tag.is-neutral {
-  background: #2b241b !important;
-  border: 1px solid #5c4930 !important;
-  color: #fff7e9 !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral svg {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral .mt-label {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
   font-weight: 700 !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral strong {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
   font-size: 13.5px !important;
   font-weight: 800 !important;
 }
@@ -2592,91 +2605,91 @@ textarea::placeholder {
 
 /* Card Chờ chấm (is-warning) */
 :root[data-theme="dark"] .metric-tag.is-warning {
-  background: #382405 !important;
-  border: 1px solid #784a0d !important;
-  color: #fde047 !important;
+  background: var(--warning-bg) !important;
+  border: 1px solid var(--warning-border) !important;
+  color: var(--amber) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning svg {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning .mt-label {
-  color: #fde047 !important;
+  color: var(--amber) !important;
   font-weight: 700 !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning strong {
-  color: #fde047 !important;
+  color: var(--amber) !important;
   font-size: 13.5px !important;
   font-weight: 800 !important;
 }
 
 /* Card Thông tin lớp học đầu cột danh sách */
 :root[data-theme="dark"] .nav-class-info-card {
-  background: #272119 !important;
-  border: 1px solid #55432b !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
 }
 
 /* Danh sách học sinh */
 :root[data-theme="dark"] .student-row {
-  background: #272119 !important;
-  border-color: #55432b !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .student-row:hover {
-  background: #2f271c !important;
-  border-color: #8a6c42 !important;
+  background: var(--surface2) !important;
+  border-color: var(--border-strong) !important;
 }
 
 :root[data-theme="dark"] .student-row.is-selected {
-  background: #382e20 !important;
-  border-color: #b7dc83 !important;
-  box-shadow: 0 0 0 1px #b7dc83, 0 3px 10px rgba(0, 0, 0, 0.25) !important;
+  background: var(--mint) !important;
+  border-color: var(--positive-border) !important;
+  box-shadow: 0 0 0 1px var(--positive-border), 0 3px 10px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .student-row-text strong {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .student-row-text span {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 /* Hộp Chỉ số nổi bật */
 :root[data-theme="dark"] .highlight-row {
-  background: #272119 !important;
-  border: 1px solid #55432b !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
 }
 
 :root[data-theme="dark"] .highlight-row span {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .highlight-row strong {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .highlight-row.is-amber strong {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .highlight-row.is-amber strong small {
-  color: #cfb996 !important;
+  color: var(--muted) !important;
 }
 
 /* Nút Xuất phiếu báo điểm */
 :root[data-theme="dark"] .badge-pill.is-btn {
-  background: #2e261d !important;
-  border: 1px solid #5c4930 !important;
-  color: #fff7e9 !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .badge-pill.is-btn:hover {
-  background: #382e20 !important;
-  border-color: #b7dc83 !important;
-  color: #b7dc83 !important;
+  background: var(--surface2) !important;
+  border-color: var(--positive) !important;
+  color: var(--positive) !important;
 }
 
 
@@ -2689,23 +2702,23 @@ textarea::placeholder {
 
 /* Card Tổng (is-neutral) - SỬA LỖI CHỮ ĐEN TRÊN NỀN TỐI */
 :root[data-theme="dark"] .metric-tag.is-neutral {
-  background: #2b241b !important;
-  border: 1px solid #5c4930 !important;
-  color: #fff7e9 !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral svg {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral .mt-label {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
   font-weight: 700 !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-neutral strong {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
   font-size: 13.5px !important;
   font-weight: 800 !important;
 }
@@ -2763,91 +2776,91 @@ textarea::placeholder {
 
 /* Card Chờ chấm (is-warning) */
 :root[data-theme="dark"] .metric-tag.is-warning {
-  background: #382405 !important;
-  border: 1px solid #784a0d !important;
-  color: #fde047 !important;
+  background: var(--warning-bg) !important;
+  border: 1px solid var(--warning-border) !important;
+  color: var(--amber) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning svg {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning .mt-label {
-  color: #fde047 !important;
+  color: var(--amber) !important;
   font-weight: 700 !important;
 }
 
 :root[data-theme="dark"] .metric-tag.is-warning strong {
-  color: #fde047 !important;
+  color: var(--amber) !important;
   font-size: 13.5px !important;
   font-weight: 800 !important;
 }
 
 /* Card Thông tin lớp học đầu cột danh sách */
 :root[data-theme="dark"] .nav-class-info-card {
-  background: #272119 !important;
-  border: 1px solid #55432b !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
 }
 
 /* Danh sách học sinh */
 :root[data-theme="dark"] .student-row {
-  background: #272119 !important;
-  border-color: #55432b !important;
+  background: var(--surface-soft) !important;
+  border-color: var(--border) !important;
 }
 
 :root[data-theme="dark"] .student-row:hover {
-  background: #2f271c !important;
-  border-color: #8a6c42 !important;
+  background: var(--surface2) !important;
+  border-color: var(--border-strong) !important;
 }
 
 :root[data-theme="dark"] .student-row.is-selected {
-  background: #382e20 !important;
-  border-color: #b7dc83 !important;
-  box-shadow: 0 0 0 1px #b7dc83, 0 3px 10px rgba(0, 0, 0, 0.25) !important;
+  background: var(--mint) !important;
+  border-color: var(--positive-border) !important;
+  box-shadow: 0 0 0 1px var(--positive-border), 0 3px 10px rgba(0, 0, 0, 0.25) !important;
 }
 
 :root[data-theme="dark"] .student-row-text strong {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .student-row-text span {
-  color: #d1bea1 !important;
+  color: var(--muted) !important;
 }
 
 /* Hộp Chỉ số nổi bật */
 :root[data-theme="dark"] .highlight-row {
-  background: #272119 !important;
-  border: 1px solid #55432b !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border) !important;
 }
 
 :root[data-theme="dark"] .highlight-row span {
-  color: #fff7e9 !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .highlight-row strong {
-  color: #b7dc83 !important;
+  color: var(--positive) !important;
 }
 
 :root[data-theme="dark"] .highlight-row.is-amber strong {
-  color: #fde047 !important;
+  color: var(--amber) !important;
 }
 
 :root[data-theme="dark"] .highlight-row.is-amber strong small {
-  color: #cfb996 !important;
+  color: var(--muted) !important;
 }
 
 /* Nút Xuất phiếu báo điểm */
 :root[data-theme="dark"] .badge-pill.is-btn {
-  background: #2e261d !important;
-  border: 1px solid #5c4930 !important;
-  color: #fff7e9 !important;
+  background: var(--surface-soft) !important;
+  border: 1px solid var(--border-strong) !important;
+  color: var(--ink) !important;
 }
 
 :root[data-theme="dark"] .badge-pill.is-btn:hover {
-  background: #382e20 !important;
-  border-color: #b7dc83 !important;
-  color: #b7dc83 !important;
+  background: var(--surface2) !important;
+  border-color: var(--positive) !important;
+  color: var(--positive) !important;
 }
 
 
@@ -2888,16 +2901,16 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .tree-source-tabs {
-  background: #1e1913;
+  background: var(--bg);
 }
 
 :root[data-theme="dark"] .tree-source-btn {
-  color: #a89a87;
+  color: var(--muted);
 }
 
 :root[data-theme="dark"] .tree-source-btn.is-active {
-  background: #382e20;
-  color: #fff7e9;
+  background: var(--mint);
+  color: var(--ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
@@ -2929,9 +2942,9 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .version-pill {
-  background: #2b241b;
-  color: #cfb996;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--border);
 }
 
 .badge-new-ver {
@@ -2950,9 +2963,9 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .badge-new-ver {
-  background: #452a0a;
-  color: #fde047;
-  border-color: #92400e;
+  background: var(--warning-bg);
+  color: var(--amber);
+  border-color: var(--warning-border);
 }
 
 @keyframes pulse-badge {
@@ -3000,9 +3013,9 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .lib-notice.is-self {
-  background: #2a2412;
-  border-color: #713f12;
-  color: #fef08a;
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--amber);
 }
 
 /* Nhóm nút hành động ở Header Cột 2 */
@@ -3102,9 +3115,9 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .badge-attempt {
-  background: #2b241b;
-  color: #cfb996;
-  border-color: #55432b;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border-color: var(--border);
 }
 
 /* Mẫu lời phê giáo viên tự lưu */
@@ -3141,14 +3154,14 @@ textarea::placeholder {
 }
 
 :root[data-theme="dark"] .saved-template-item {
-  background: #272119;
-  border-color: #55432b;
-  color: #fff7e9;
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--ink);
 }
 
 :root[data-theme="dark"] .saved-template-item:hover {
-  background: #382e20;
-  border-color: #b7dc83;
+  background: var(--surface2);
+  border-color: var(--positive);
 }
 
 /* Options trắc nghiệm cho câu MCQ */

@@ -633,19 +633,6 @@ input[type='radio'] {
   }
 }
 
-/* ===== Đăng nhập ===== */
-.login-wrap {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-.login-card {
-  width: 100%;
-  max-width: 400px;
-}
-
 /* Gợi ý cài app lên màn hình chính */
 .install-banner {
   display: flex;

@@ -167,7 +167,7 @@ export default function ExamBuilderPage({
 
   // Thanh đầu trang (App) chừa chỗ #exam-header-slot cho tiêu đề
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => setHeaderSlot(document.getElementById('exam-header-slot')), [])
+  useEffect(() => setHeaderSlot(document.getElementById('exam-header-slot')))
 
   // Phân bổ mã đề cho học sinh trong lớp
   const classStudents = useMemo(() => {
@@ -1289,7 +1289,7 @@ export default function ExamBuilderPage({
                   {/* HEADER ĐỀ THI CHUẨN SƯ PHẠM */}
                   <div className="exam-official-header">
                     <div className="exam-header-col-left">
-                      <strong>TRUNG TÂM STUDY WITH DUY ANH</strong>
+                      <strong>DANLORA</strong>
                       <span className="small">NĂM HỌC 2026 - 2027</span>
                       <div className="exam-official-line" />
                     </div>

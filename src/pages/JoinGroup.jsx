@@ -1,57 +1,39 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { homeOf } from '../components/ProtectedRoute.jsx'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import { joinGroup } from '../lib/students.js'
+import { joinGroup, previewGroup } from '../lib/students.js'
 import { errMsg } from '../lib/errors.js'
+import { useAsync } from '../lib/useAsync.js'
 import Loading from '../components/Loading.jsx'
 import ErrorBox from '../components/ErrorBox.jsx'
 import Icon from '../components/Icon.jsx'
 
-// Trang /join hoặc /join/<mã>: học sinh tham gia nhóm lớp bằng mã mời của giáo viên
+const MAX_NAME = 80 // khớp join_group_with_name
+const COLUMN = /** @type {const} */ ({ display: 'flex', flexDirection: 'column', gap: '1rem' })
+
+// Trang /join (nhập mã) và /join/<mã> (xác nhận rồi mới vào): học sinh tham gia nhóm lớp bằng mã mời của giáo viên
 export default function JoinGroup() {
   const { code: urlCode = '' } = useParams()
-  const { session, profile, loading } = useAuth()
-  const location = useLocation()
+  const { session, profile, profileError, loading, signOut, reloadProfile } = useAuth()
   const navigate = useNavigate()
 
-  const [inputCode, setInputCode] = useState(urlCode)
-  const [submitting, setSubmitting] = useState(false)
+  const [inputCode, setInputCode] = useState('')
+  // Giữ ở đây chứ không trong JoinConfirm: tải lại hồ sơ sau khi đổi tên làm JoinConfirm bị gỡ ra.
+  // Kèm mã: bấm Back hoặc sang mã khác thì không hiện lại lớp vừa vào
   const [result, setResult] = useState(/** @type {any} */ (null))
-  const [error, setError] = useState(/** @type {string | null} */ (null))
-  const autoTried = useRef(false)
-  const isStudent = profile?.role === 'student'
+  const code = urlCode.trim().toUpperCase()
 
-  // Tự động kiểm tra và vào nhóm nếu URL có sẵn mã hợp lệ
-  useEffect(() => {
-    if (!isStudent || autoTried.current || !urlCode.trim()) return
-    autoTried.current = true
-    setSubmitting(true)
-    joinGroup(urlCode.trim().toUpperCase())
-      .then(setResult)
-      .catch((e) => setError(errMsg(e)))
-      .finally(() => setSubmitting(false))
-  }, [isStudent, urlCode])
-
-  async function handleManualSubmit(e) {
+  // Mã nằm trên địa chỉ để bước xác nhận, đăng xuất rồi đăng nhập lại đều dùng chung một link
+  function handleManualSubmit(e) {
     e.preventDefault()
     const cleanCode = inputCode.trim().toUpperCase()
-    if (!cleanCode) return
-    setError(null)
-    setSubmitting(true)
-    try {
-      const res = await joinGroup(cleanCode)
-      setResult(res)
-    } catch (err) {
-      setError(errMsg(err))
-    } finally {
-      setSubmitting(false)
-    }
+    if (cleanCode) navigate(`/join/${encodeURIComponent(cleanCode)}`)
   }
 
   if (loading) return <Loading full text="Đang kiểm tra đăng nhập..." />
-  if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  if (profile && !isStudent) return <Navigate to={homeOf(profile.role)} replace />
+  if (!session) return <Navigate to="/login" replace state={{ from: code ? `/join/${code}` : '/join' }} />
+  if (profile && profile.role !== 'student') return <Navigate to={homeOf(profile.role)} replace />
 
   return (
     <div className="page narrow">
@@ -62,7 +44,7 @@ export default function JoinGroup() {
           </h1>
         </div>
 
-        {result ? (
+        {result?.code === code ? (
           <div className="join-success" style={{ textAlign: 'center', padding: '0.75rem 0' }}>
             <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🎉</div>
             <h2 style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>Đã vào nhóm thành công!</h2>
@@ -78,13 +60,20 @@ export default function JoinGroup() {
               </Link>
             </div>
           </div>
+        ) : !profile ? (
+          <ErrorBox message={profileError || 'Không đọc được hồ sơ tài khoản.'} onRetry={reloadProfile}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={signOut}>
+              <Icon name="logout" />
+              Đăng xuất
+            </button>
+          </ErrorBox>
+        ) : code ? (
+          <JoinConfirm key={`${profile.id} ${code}`} code={code} onJoined={(joined) => setResult({ ...joined, code })} />
         ) : (
-          <form onSubmit={handleManualSubmit} className="join-form" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <form onSubmit={handleManualSubmit} className="join-form" style={COLUMN}>
             <p className="muted small" style={{ margin: 0 }}>
               Nhập mã gồm 6 ký tự do thầy cô cung cấp (ví dụ: gửi qua Zalo hoặc trên lớp) để tham gia nhóm và nhận bài tập.
             </p>
-
-            {error && <ErrorBox message={error} />}
 
             <div className="field" style={{ margin: 0 }}>
               <label htmlFor="groupCodeInput" style={{ fontWeight: 600, display: 'block', marginBottom: '0.35rem' }}>
@@ -94,10 +83,7 @@ export default function JoinGroup() {
                 id="groupCodeInput"
                 type="text"
                 value={inputCode}
-                onChange={(e) => {
-                  setInputCode(e.target.value.toUpperCase())
-                  if (error) setError(null)
-                }}
+                onChange={(e) => setInputCode(e.target.value.toUpperCase())}
                 placeholder="Mã 6 ký tự (VD: X9K2P1)"
                 maxLength={12}
                 autoCapitalize="characters"
@@ -110,19 +96,13 @@ export default function JoinGroup() {
                   padding: '0.65rem 0.75rem',
                 }}
                 required
-                disabled={submitting}
                 autoFocus
               />
             </div>
 
             <div className="row" style={{ marginTop: '0.5rem', gap: '0.6rem' }}>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={submitting || !inputCode.trim()}
-                style={{ flex: 1 }}
-              >
-                {submitting ? 'Đang kiểm tra mã...' : 'Tham gia nhóm'}
+              <button type="submit" className="btn btn-primary" disabled={!inputCode.trim()} style={{ flex: 1 }}>
+                Tiếp tục
               </button>
               <Link className="btn btn-ghost" to="/student">
                 Về Trang chủ
@@ -132,5 +112,88 @@ export default function JoinGroup() {
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Bước xác nhận: đúng lớp, đúng tài khoản rồi mới vào. Em chưa có giáo viên nào thì ghi họ tên thật ở đây.
+ * @param {{ code: string, onJoined: (result: any) => void }} props
+ */
+function JoinConfirm({ code, onJoined }) {
+  const { user, profile, signOut, reloadProfile } = useAuth()
+  const { data: group, loading, error, reload } = useAsync(() => previewGroup(code), [code])
+  const [name, setName] = useState(profile.full_name || '')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(/** @type {string | null} */ (null))
+
+  async function join(e) {
+    e.preventDefault()
+    setBusy(true)
+    setFailed(null)
+    try {
+      onJoined(await joinGroup(code, name))
+      if (name !== profile.full_name) reloadProfile() // tên mới hiện ngay ở mọi nơi
+    } catch (err) {
+      setFailed(errMsg(err))
+      setBusy(false)
+    }
+  }
+
+  // Ra khỏi phiên thì JoinGroup tự chuyển sang trang Đăng nhập và nhớ link này
+  async function leave() {
+    setBusy(true)
+    setFailed(null)
+    const { error: stuck } = await signOut()
+    if (!stuck) return
+    setFailed(errMsg(stuck))
+    setBusy(false)
+  }
+
+  if (loading) return <Loading text="Đang kiểm tra mã..." />
+  return (
+    <form onSubmit={join} className="join-form" style={COLUMN}>
+      {error ? (
+        <ErrorBox message={error} onRetry={reload}>
+          <Link className="btn btn-small btn-ghost" to="/join">Nhập mã khác</Link>
+        </ErrorBox>
+      ) : (
+        <p style={{ margin: 0 }}>
+          Lớp: <b>{group.group_name}</b>
+          <br />
+          Giáo viên: <b>{group.teacher_name || 'chưa ghi tên'}</b>
+        </p>
+      )}
+      <p style={{ margin: 0, overflowWrap: 'anywhere' }}>
+        Tài khoản đang dùng: <b>{profile.full_name || 'chưa có tên'}</b> ({user.email})
+      </p>
+
+      {group?.joined && <p role="status" style={{ margin: 0 }}><b>Em đã ở trong lớp này rồi.</b></p>}
+      {group?.moving && (
+        <p className="muted" style={{ margin: 0 }}>Em đang ở nhóm khác của thầy cô này. Bấm Vào lớp thì em chuyển sang nhóm này.</p>
+      )}
+      {group?.firstTime && (
+        <label className="field" style={{ margin: 0 }}>
+          <span>Họ và tên thật</span>
+          <input
+            type="text" autoComplete="name" required maxLength={MAX_NAME} value={name} disabled={busy}
+            onChange={(e) => setName(e.target.value)} aria-describedby="join-name-hint"
+          />
+          <small id="join-name-hint" className="muted">Thầy cô nhận ra em qua tên này. Vào lớp rồi thì em không tự sửa được nữa.</small>
+        </label>
+      )}
+
+      <ErrorBox message={failed} />
+      <div className="row" style={{ gap: '0.6rem', flexWrap: 'wrap' }}>
+        {group?.joined && <Link className="btn btn-primary" to="/student" style={{ flex: 1 }}>Vào học</Link>}
+        {group && !group.joined && (
+          <button type="submit" className="btn btn-primary" disabled={busy || (group.firstTime && !name.trim())} style={{ flex: 1 }}>
+            {busy ? 'Đang xử lý...' : 'Vào lớp'}
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={leave}>
+          Không phải em? Đăng xuất
+        </button>
+      </div>
+    </form>
   )
 }

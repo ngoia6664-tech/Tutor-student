@@ -203,7 +203,7 @@ export function NotificationsProvider({ children }) {
         announce(setToast, { text, to: fresh.length === 1 ? fresh[0].to : null })
         // Đang ở tab khác và đã cho phép: báo bằng thông báo của trình duyệt
         try {
-          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Study with Duy Anh', { body: text })
+          if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Danlora', { body: text })
         } catch {
           // trình duyệt không hỗ trợ: bỏ qua
         }

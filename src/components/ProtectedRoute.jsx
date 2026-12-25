@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext.jsx'
+import ConsentGate from './ConsentGate.jsx'
 import Loading from './Loading.jsx'
 import ErrorBox from './ErrorBox.jsx'
 import Icon from './Icon.jsx'
@@ -7,7 +8,8 @@ import Icon from './Icon.jsx'
 /** Trang đầu của mỗi vai trò @param {string} role */
 export const homeOf = (role) => (role === 'student' ? '/student' : role === 'admin' ? '/admin' : '/teacher')
 
-// Chặn trang theo vai trò (roles: mảng): sai vai trò thì chuyển về trang của mình
+// Chặn trang theo vai trò (roles: mảng): sai vai trò thì chuyển về trang của mình; chưa đồng ý chính sách thì hỏi trước.
+// redirect = false: trang nằm trong khung Kho, khung ngoài đã hỏi đồng ý rồi
 export default function ProtectedRoute({ roles, children, redirect = true }) {
   const { session, profile, profileError, loading, signOut, reloadProfile } = useAuth()
   const location = useLocation()
@@ -28,5 +30,5 @@ export default function ProtectedRoute({ roles, children, redirect = true }) {
     )
   }
   if (!roles.includes(profile.role)) return redirect ? <Navigate to={homeOf(profile.role)} replace /> : denied
-  return children
+  return redirect ? <ConsentGate>{children}</ConsentGate> : children
 }

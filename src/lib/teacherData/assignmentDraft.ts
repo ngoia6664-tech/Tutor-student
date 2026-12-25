@@ -18,6 +18,7 @@ export interface AssignmentDraft {
   title: string
   type: 'homework' | 'classwork'
   isExam: boolean
+  shuffle: boolean
   /** Số phút, '' = không giới hạn. Bài thường bỏ qua. */
   timeLimit: string
   /** 'yyyy-mm-dd', '' = không có hạn */
@@ -34,7 +35,7 @@ export interface AssignmentEditorData {
   draft: AssignmentDraft
   /** Bài Kho chung đang được giao: lưu là phát hành bản mới, cần ghi chú */
   needsChangeNote: boolean
-  /** Khác null: khóa phần câu hỏi và công tắc đề thi; tiêu đề, chủ đề, hạn nộp vẫn lưu được */
+  /** Khác null: khóa phần câu hỏi, công tắc đề thi và trộn đề; tiêu đề, chủ đề, hạn nộp vẫn lưu được */
   lockReason: string | null
   /** Khác null: ô mức điểm chỉ xem */
   maxScoreLock: string | null
@@ -43,7 +44,7 @@ export interface AssignmentEditorData {
 export const STALE_ASSIGNMENT = 'Bài này vừa được sửa ở nơi khác. Hãy mở lại bài rồi sửa tiếp.'
 
 export const blankDraft = (): AssignmentDraft => ({
-  id: null, title: '', type: 'homework', isExam: false, timeLimit: '', dueDate: '', lessonId: null, chapterId: null, questions: [], changeNote: '',
+  id: null, title: '', type: 'homework', isExam: false, shuffle: false, timeLimit: '', dueDate: '', lessonId: null, chapterId: null, questions: [], changeNote: '',
 })
 
 /** Như fromFormExercise của AssignmentEditor: đánh lại ký hiệu A, B, C / a, b, c và viết answer_md theo đáp án. */
@@ -55,7 +56,7 @@ function editedQuestion(question: DraftQuestion, no: string): DraftQuestion {
   if (new Set(keys).size !== keys.length) throw new Error(`Câu ${no}: có hai phương án hoặc hai ý trùng ký hiệu.`)
   const key = (i: number) => String.fromCharCode((kind === 'mcq' ? 65 : 97) + i)
   if (kind === 'mcq') {
-    const options = choices.map((o, i) => ({ label: key(i), text: o.text.trim() }))
+    const options = choices.map((o, i) => ({ label: key(i), text: o.text.trim(), ...(o.fixed === true && { fixed: true }) }))
     const right = options[keys.indexOf(edit.correct as string)]
     return { ...question, ...edit, options, correct: right.label, answer_md: `**${right.label}.** ${right.text}` }
   }
@@ -85,6 +86,7 @@ function editedQuestion(question: DraftQuestion, no: string): DraftQuestion {
  */
 export function checkAssignmentDraft(draft: AssignmentDraft, saved: AssignmentEditorData) {
   const { isExam, questions } = draft
+  const shuffle = draft.shuffle ?? saved.draft.shuffle ?? false
   if (!draft.title.trim()) throw new Error('Hãy nhập tiêu đề bài tập.')
   if (!questions.length) throw new Error('Bài tập cần ít nhất 1 câu hỏi.')
   const ids = questions.flatMap((q) => q.id ? [q.id] : [])
@@ -95,7 +97,7 @@ export function checkAssignmentDraft(draft: AssignmentDraft, saved: AssignmentEd
   const old = new Map(saved.draft.questions.map((q) => [q.id, q]))
   const unchanged = (q: DraftQuestion) => Boolean(q.id && old.has(q.id) && sameReportedExercise(old.get(q.id), q))
   const sameLevel = (q: DraftQuestion) => q.maxScore === (old.get(q.id)?.maxScore ?? null)
-  if (saved.lockReason && (isExam !== saved.draft.isExam || questions.length !== old.size
+  if (saved.lockReason && (isExam !== saved.draft.isExam || shuffle !== (saved.draft.shuffle ?? false) || questions.length !== old.size
     || questions.some((q, i) => q.id !== saved.draft.questions[i].id || !unchanged(q) || !sameLevel(q)))) throw new Error(saved.lockReason)
   const setLevels = !isExam && !saved.lockReason && !saved.maxScoreLock
   if (!isExam && saved.maxScoreLock && !questions.every(sameLevel)) throw new Error(saved.maxScoreLock)
@@ -109,7 +111,7 @@ export function checkAssignmentDraft(draft: AssignmentDraft, saved: AssignmentEd
   })
   if (levels?.error) throw new Error(levels.error)
   return {
-    id: draft.id, title: draft.title.trim(), type: draft.type, is_exam: isExam, ...timing,
+    id: draft.id, title: draft.title.trim(), type: draft.type, is_exam: isExam, shuffle, ...timing,
     lesson_id: draft.lessonId || null, chapter_id: draft.chapterId || null, exercises,
     change_note: saved.needsChangeNote ? draft.changeNote.trim() : null,
   }

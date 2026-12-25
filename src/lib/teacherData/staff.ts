@@ -1,4 +1,5 @@
 import type { Session } from '@supabase/supabase-js'
+import { hasConsent } from '../consent.js'
 import { supabase } from '../supabase.js'
 import { staffAccess } from './access'
 import type { Me } from './index'
@@ -48,7 +49,11 @@ export function watchStaff(clear: () => void, ready: (me: Me | null, failed?: bo
         const { data, error } = await db.auth.getUser(session.access_token)
         if (current !== generation) return
         if (error) failed = !refused(error.status)
-        else if (data.user?.id === nextId) me = await requireStaff(session)
+        else if (data.user?.id === nextId) {
+          me = await requireStaff(session)
+          // Mở thẳng trang này thì không có khung ngoài (ConsentGate) hỏi đồng ý: chưa đồng ý thì về /login, từ đó vào /teacher và được hỏi
+          if (me && window.top === window && !await hasConsent(me)) me = null
+        }
       } catch {
         failed = true
       }

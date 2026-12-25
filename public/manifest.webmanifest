@@ -1,7 +1,7 @@
 {
-  "name": "Study with Duy Anh",
-  "short_name": "Duy Anh",
-  "description": "Bài giảng và bài tập Vật lý",
+  "name": "Danlora",
+  "short_name": "Danlora",
+  "description": "Bài giảng và bài tập",
   "lang": "vi",
   "start_url": "/home.html",
   "scope": "/",
@@ -9,8 +9,8 @@
   "background_color": "#14100d",
   "theme_color": "#14100d",
   "icons": [
-    { "src": "/icon-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icon-192.png?v=4", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

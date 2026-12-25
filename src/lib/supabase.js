@@ -9,7 +9,7 @@ export const configError =
     ? 'Thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY. Hãy tạo file .env từ .env.example (xem README) rồi chạy lại npm run dev.'
     : null
 
-export const supabase = configError ? null : createClient(url, anonKey)
+export const supabase = configError ? null : createClient(url, anonKey, { auth: { flowType: 'pkce' } })
 
 // Tên bucket Storage (tạo trong schema.sql)
 export const LESSON_BUCKET = 'lesson-files'

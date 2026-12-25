@@ -133,7 +133,7 @@ export const CHATBOT_RULES: ChatbotRule[] = [
     keywords: ['nhiều giáo viên', 'thầy cô khác', 'cùng dạy', 'độc lập'],
     question: 'Một học sinh học nhiều giáo viên thì điểm số có bị lẫn không?',
     answer:
-      'Hoàn toàn không. Study with Duy Anh áp dụng nguyên tắc độc lập sư phạm: Mỗi giáo viên chỉ quản lý nhóm lớp, bài tập và điểm số riêng của mình. Thầy/Cô chỉ thấy tên đồng nghiệp cùng dạy trong mục Hồ sơ để tiện phối hợp.',
+      'Hoàn toàn không. Danlora áp dụng nguyên tắc độc lập sư phạm: Mỗi giáo viên chỉ quản lý nhóm lớp, bài tập và điểm số riêng của mình. Thầy/Cô chỉ thấy tên đồng nghiệp cùng dạy trong mục Hồ sơ để tiện phối hợp.',
     actionLabel: 'Xem Hồ sơ học sinh',
     actionTab: 'students',
   },

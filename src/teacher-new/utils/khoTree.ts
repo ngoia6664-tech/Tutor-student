@@ -48,23 +48,29 @@ export async function homeRows(source: Pick<TeacherData, 'courseLinks'>, chapter
   return rows.filter((_, i) => kept[i])
 }
 
-/** Tổng số em đã nộp các bài tập này; null khi có bài không đọc được */
-export async function submittedCount(source: Pick<TeacherData, 'assignmentTracking'>, items: LibraryMaterial[]) {
+/** Số em mình đang dạy đã nộp, cộng các bài tập này; null khi không đọc được */
+export async function submittedCount(source: Pick<TeacherData, 'submittedCounts'>, items: LibraryMaterial[]) {
   const ids = items.filter((m) => m.type !== 'Bài giảng').map((m) => m.id)
-  let total = 0
-  // Mỗi bài vài lượt đọc máy chủ: hỏi 5 bài một lượt
-  for (let i = 0; i < ids.length; i += 5) {
-    const parts = await Promise.all(ids.slice(i, i + 5).map((id) => source.assignmentTracking(id).catch(() => null)))
-    for (const part of parts) {
-      if (!part) return null
-      total += part.rows.filter((r) => r.status === 'done' || r.status === 'checked').length
-    }
+  if (!ids.length) return 0
+  try {
+    return Object.values(await source.submittedCounts(ids)).reduce((total, n) => total + n, 0)
+  } catch {
+    return null
   }
-  return total
 }
 
-export const submittedText = (count: number | null) => count === null ? 'Không đọc được số em đã nộp.'
-  : `${count} em đã nộp.${count ? ' Bài đã có em làm thì máy chủ không cho xóa; muốn cất đi hãy dùng nút Ẩn.' : ''}`
+export const submittedText = (count: number | null) =>
+  `${count === null ? 'Không đọc được số em đã nộp.' : `${count} em bạn đang dạy đã nộp.`} Bài đã có người làm sẽ không xóa được.`
+
+export type NotifyRow = { item: LibraryItemRef; studentIds: string[] }
+
+/** Bài và em sẽ gửi khi Báo: em không có tên ở bài nào đang chọn thì không gửi, bài không còn em nào được chọn cũng không gửi */
+export function notifyTargets(rows: NotifyRow[], pickedItems: string[], skipped: string[]) {
+  const chosen = rows.filter((r) => pickedItems.includes(r.item.id))
+  const students = [...new Set(chosen.flatMap((r) => r.studentIds))]
+  const studentIds = students.filter((id) => !skipped.includes(id))
+  return { students, studentIds, items: chosen.filter((r) => r.studentIds.some((id) => studentIds.includes(id))).map((r) => r.item) }
+}
 
 export function deleteManyText(items: LibraryMaterial[], submitted: number | null) {
   const lessons = items.filter((m) => m.type === 'Bài giảng').length

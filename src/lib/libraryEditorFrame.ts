@@ -45,6 +45,13 @@ export function isLibraryEditorFrame() {
   }
 }
 
+/** Trong khung thì gắn dấu ở gốc trang (cả hộp thoại, ô chọn) để library-frame.css đổi bản tối sang than chì. */
+export function markLibraryEditorFrame() {
+  const embedded = isLibraryEditorFrame()
+  if (embedded) document.documentElement.dataset.libraryFrame = ''
+  return embedded
+}
+
 export function libraryEditorState(doc: Document | null | undefined) {
   return doc?.querySelector('[data-library-editor-state]')?.getAttribute('data-library-editor-state')
 }

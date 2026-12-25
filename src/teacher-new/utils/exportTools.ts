@@ -61,12 +61,12 @@ export function downloadParentReportPng(info: ParentReportData) {
   ctx.fillStyle = '#133628'
   ctx.font = 'bold 26px "Segoe UI", Arial, sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('DA', 88, 102)
+  ctx.fillText('D', 88, 102)
 
   ctx.textAlign = 'left'
   ctx.fillStyle = '#d8f6ea'
   ctx.font = '600 18px "Segoe UI", Arial, sans-serif'
-  ctx.fillText(info.schoolName || 'TRUNG TÂM STUDY WITH DUY ANH · BÁO CÁO KẾT QUẢ HỌC TẬP', 148, 66)
+  ctx.fillText(info.schoolName || 'DANLORA · BÁO CÁO KẾT QUẢ HỌC TẬP', 148, 66)
 
   ctx.fillStyle = '#ffffff'
   ctx.font = 'bold 34px "Segoe UI", Arial, sans-serif'
@@ -177,7 +177,7 @@ export function downloadParentReportPng(info: ParentReportData) {
 
   ctx.fillStyle = '#6f7e75'
   ctx.font = '500 15px "Segoe UI", Arial, sans-serif'
-  ctx.fillText('Phiếu báo điểm xuất từ hệ thống Study with Duy Anh — Gửi phụ huynh học sinh.', 48, H - 42)
+  ctx.fillText('Phiếu báo điểm xuất từ hệ thống Danlora — Gửi phụ huynh học sinh.', 48, H - 42)
 
   const a = document.createElement('a')
   a.href = canvas.toDataURL('image/png')

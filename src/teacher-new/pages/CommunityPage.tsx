@@ -30,7 +30,7 @@ export default function CommunityPage({ onToast }: { onToast: (msg: string) => v
   const [filterClass, setFilterClass] = useState('all')
 
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')), [])
+  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')))
 
   function publishPost(e: React.FormEvent) {
     e.preventDefault()

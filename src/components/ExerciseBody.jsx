@@ -36,7 +36,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
                   disabled={readOnly}
                   onChange={() => onChange?.({ choice: o.label })}
                 />
-                <span className="choice-label">{o.label}</span>
+                <span className="choice-label">{mode === 'answer' ? o.displayLabel ?? o.label : o.label}</span>
                 <span className="choice-text">
                   <Markdown>{o.text}</Markdown>
                 </span>

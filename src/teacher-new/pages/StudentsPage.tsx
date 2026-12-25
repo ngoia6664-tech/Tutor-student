@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ClassFormDialog, InviteDialog, MoreMenu, SaveDialog, classError } from '../components/ClassDialogs'
 import CustomSelect from '../components/CustomSelect'
 import Icon from '../components/Icon'
+import ToolSheet from '../components/ToolSheet'
 import ParentReportModal from '../components/ParentReportModal'
 import type { ClassGroup, Student, TeacherData } from '../../lib/teacherData'
 import { needsSupport, NEEDS_SUPPORT_THRESHOLD } from '../../lib/teacherData'
@@ -10,6 +11,10 @@ import { FeedbackPanel, ProgressPanel } from '../components/StudentProgress'
 import type { ParentReportData } from '../utils/exportTools'
 import { RESULT_FILTERS, filterResults, type ResultFilter } from '../utils/resultFilter'
 import GradebookPage, { RealGradebookPage } from './GradebookPage'
+// Sau mọi CSS khác của trang
+import '../styles/slim.css'
+
+const PHONE_QUERY = '(max-width: 600px)'
 
 const PROFILE_TABS = [
   { id: 'overview', label: 'Tổng quan', icon: 'home' as const },
@@ -42,9 +47,27 @@ type OpenDialog =
   | { kind: 'create' }
   | { kind: 'edit' | 'code' | 'delete'; cls: ClassGroup }
   | { kind: 'stop'; student: Student }
+  | { kind: 'move'; student: Student; to: ClassGroup | null }
   | { kind: 'invite'; cls: Pick<ClassGroup, 'id' | 'name' | 'inviteCode'> | null }
 
 export type StudentsTarget = { kind: 'student' | 'class'; id: string; n: number }
+
+/** Các dòng bấm trong bảng ⋯ và Chuyển lớp; bấm dòng nào cũng đóng bảng trước */
+function SheetActions({ items, onClose }: {
+  items: { label: string; note?: string; danger?: boolean; onClick: () => void }[]
+  onClose: () => void
+}) {
+  return (
+    <div className="slim-acts">
+      {items.map((item, i) => (
+        <button key={i} type="button" className={item.danger ? 'is-danger' : ''} onClick={() => { onClose(); item.onClick() }}>
+          {item.label}
+          {item.note && <small>{item.note}</small>}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function StudentsPage({
   students,
@@ -55,6 +78,7 @@ export default function StudentsPage({
   target,
   onTrackAssignment,
   canWrite = true,
+  compact = false,
   onReload,
   onUpdateCell,
   onToast,
@@ -70,6 +94,8 @@ export default function StudentsPage({
   onTrackAssignment: (id: string, groupId: string) => void
   /** Quản trị viên chỉ xem: máy chủ chỉ cho giáo viên sửa lớp của mình */
   canWrite?: boolean
+  /** Điện thoại, iPad dọc (từ 1024px trở xuống) */
+  compact?: boolean
   /** Đọc lại danh sách lớp và học sinh sau khi ghi; lỗi thì ném ra */
   onReload: () => Promise<void>
   onUpdateCell: (studentId: string, examId: string, val: number | null) => void
@@ -91,6 +117,9 @@ export default function StudentsPage({
   const [subTab, setSubTab] = useState('overview')
   const studentListRef = useRef<HTMLDivElement>(null)
   const appliedTarget = useRef<number | null>(null)
+  // Điện thoại: chỗ đang cuộn của danh sách lúc mở hồ sơ, để quay lại đúng chỗ
+  const listScroll = useRef<number | null>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null)
   const subtabsRef = useRef<HTMLDivElement>(null)
   const [pillStyle, setPillStyle] = useState<{ left: number; width: number }>({ left: 0, width: 0 })
@@ -102,6 +131,8 @@ export default function StudentsPage({
     setKeyword('')
     setSupportOnly(false)
     setPage(0)
+    listScroll.current = 0
+    if (compact && window.matchMedia(PHONE_QUERY).matches) window.scrollTo(0, 0)
     if (target.kind === 'student') {
       setClassFilter('')
       setSelectedId(target.id)
@@ -123,13 +154,26 @@ export default function StudentsPage({
         width: activeBtn.offsetWidth,
       })
     }
-  }, [subTab, mobileDetailOpen])
+  }, [subTab, mobileDetailOpen, compact])
+
+  useEffect(() => {
+    if (!compact || !window.matchMedia(PHONE_QUERY).matches) return
+    if (mobileDetailOpen) {
+      window.scrollTo(0, 0)
+      backRef.current?.focus({ preventScroll: true })
+    } else if (listScroll.current !== null) {
+      window.scrollTo(0, listScroll.current)
+      listScroll.current = null
+      studentListRef.current?.querySelector<HTMLElement>('.is-selected')?.focus({ preventScroll: true })
+    }
+  }, [mobileDetailOpen])
 
   const [showAllResults, setShowAllResults] = useState(false)
   const [resultFilter, setResultFilter] = useState<ResultFilter>('Tất cả')
   const [report, setReport] = useState<ParentReportData | null>(null)
 
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
+  const [sheet, setSheet] = useState<'class' | 'student' | 'move' | null>(null)
   const saving = useRef(false)
   const [busy, setBusy] = useState(false)
   // Em đang mở, đọc được cả sau khi chờ máy chủ
@@ -227,7 +271,8 @@ export default function StudentsPage({
   function moveStudent(student: Student, to: ClassGroup | null) {
     const from = classOf(student)?.id ?? NO_CLASS
     setSelectedId(student.id)
-    write(() => source.moveStudent(student.id, to?.id ?? null), () => {
+    return write(() => source.moveStudent(student.id, to?.id ?? null), () => {
+      setDialog(null)
       onToast(to
         ? `Đã chuyển ${student.name} sang ${to.name}. Bài đã giao giữ nguyên, bài cũ của lớp mới không tự thêm.`
         : `Đã bỏ ${student.name} khỏi ${classNameOf(student)}. Em vẫn là học sinh của thầy cô, bài đã giao giữ nguyên.`)
@@ -236,7 +281,26 @@ export default function StudentsPage({
       if (openStudentId.current !== student.id) return
       setClassFilter((current) => (current === from ? to?.id ?? NO_CLASS : current))
       setKeyword((current) => (`${student.name} ${student.id}`.toLowerCase().includes(current.trim().toLowerCase()) ? current : ''))
-    }).catch((e) => onToast(`Chưa đổi được lớp. ${classError(e)}`))
+    })
+  }
+
+  function openReport(student: Student) {
+    if (blockWrite()) return
+    setReport({
+      teacherName,
+      studentName: student.name,
+      studentCode: student.id,
+      className: student.className,
+      average: `${student.average.toLocaleString('vi-VN')} / 10`,
+      completionText: `${student.completion}%`,
+      teacherNote: student.comment,
+      items: student.assignments.map((a) => ({
+        title: a.title,
+        kind: a.kind,
+        date: a.due,
+        score: a.score != null ? a.score.toLocaleString('vi-VN') : a.status,
+      })),
+    })
   }
 
   function handleSaveContact(e: React.FormEvent) {
@@ -249,94 +313,129 @@ export default function StudentsPage({
   }
 
   const matchedAssignments = selected ? filterResults(selected.assignments, resultFilter) : []
-  const shownAssignments = showAllResults ? matchedAssignments : matchedAssignments.slice(0, 3)
+  const shownAssignments = compact || showAllResults ? matchedAssignments : matchedAssignments.slice(0, 3)
+
+  const countOf = (classId: string) => students.filter((s) => s.groupId === classId).length
+  const deleteCount = dialog?.kind === 'delete' ? countOf(dialog.cls.id) : 0
+  /** Máy tính: sĩ số ở mép phải danh sách; điện thoại, iPad: đi liền tên lớp để ô đang đóng cũng thấy */
+  const withCount = (label: string, count: number) => (compact ? { label: `${label} · ${count} em` } : { label, meta: `${count} HS` })
+  const inviteClass = () => setDialog({ kind: 'invite',
+    cls: (realGradebook ? gradebookGroup : selectedClassObj) ?? (classes.length === 1 ? classes[0] : null) })
+  // Sổ điểm thật đang xem lớp nào thì bảng ⋯ nói về lớp đó
+  const sheetClass = realGradebook ? gradebookGroup : selectedClassObj
+  const closeSheet = () => setSheet(null)
+
+  const viewTabs = (
+    <div className={compact ? 'slim-seg' : 'segmented-subtabs'}>
+      <button
+        type="button"
+        className={`segmented-btn ${viewTab === 'students' ? 'is-active' : ''}`}
+        aria-pressed={viewTab === 'students'}
+        onClick={() => setViewTab('students')}
+      >
+        <Icon name="users" size={14} />
+        <span>Danh sách</span>
+      </button>
+      <button
+        type="button"
+        className={`segmented-btn ${viewTab === 'gradebook' ? 'is-active' : ''}`}
+        aria-pressed={viewTab === 'gradebook'}
+        onClick={() => setViewTab('gradebook')}
+      >
+        <Icon name="chart" size={14} />
+        <span>Sổ điểm</span>
+      </button>
+    </div>
+  )
+  const classSelect = (
+    <CustomSelect
+      value={realGradebook ? gradebookGroup?.id || '' : groupId}
+      searchable
+      searchPlaceholder="Tìm lớp..."
+      ariaLabel="Chọn lớp học"
+      options={realGradebook ? classes.map((c) => ({ value: c.id, label: c.name })) : [
+        { value: '', ...withCount(`Tất cả các lớp (${classes.length})`, students.length) },
+        ...classes.map((c) => ({
+          value: c.id,
+          ...withCount(c.name, compact ? countOf(c.id) : c.studentCount),
+        })),
+        ...(noClassCount ? [{ value: NO_CLASS, ...withCount('Chưa xếp lớp', noClassCount) }] : []),
+      ]}
+      onChange={(val) => {
+        if (realGradebook) {
+          setGradebookGroupId(val)
+          return
+        }
+        setClassFilter(val)
+        setPage(0)
+      }}
+    />
+  )
+  const searchBox = (
+    <div className="search-box compact-search">
+      <Icon name="search" size={16} />
+      <input
+        placeholder="Tìm học sinh..."
+        aria-label="Tìm học sinh theo tên hoặc mã HS"
+        title="Tìm học sinh (tên, mã HS...)"
+        value={keyword}
+        onChange={(e) => {
+          setKeyword(e.target.value)
+          setPage(0)
+        }}
+      />
+    </div>
+  )
+
+  const studentMore = selected && (
+    <button type="button" className="icon-btn more-btn" aria-label={`Thao tác với ${selected.name}`} aria-haspopup="dialog" disabled={busy} onClick={() => setSheet('student')}>
+      <Icon name="more" size={18} />
+    </button>
+  )
 
   return (
-    <div className="page-block students-viewport">
-      {/* Toolbar gọn một dải */}
-      <div className="compact-students-toolbar">
-        {/* Một dải: tiêu đề, mục con, lọc lớp, tìm, hành động */}
-        <div className="compact-tb-row1">
-          <div className="row-gap compact-tb-title">
-            <span className="title-badge compact-badge">
-              <Icon name="users" size={20} />
-            </span>
-            <h1>Lớp &amp; Học sinh</h1>
-            <div className="segmented-subtabs">
-              <button
-                type="button"
-                className={`segmented-btn ${viewTab === 'students' ? 'is-active' : ''}`}
-                aria-pressed={viewTab === 'students'}
-                onClick={() => setViewTab('students')}
-              >
-                <Icon name="users" size={14} />
-                <span>Danh sách</span>
-              </button>
-              <button
-                type="button"
-                className={`segmented-btn ${viewTab === 'gradebook' ? 'is-active' : ''}`}
-                aria-pressed={viewTab === 'gradebook'}
-                onClick={() => setViewTab('gradebook')}
-              >
-                <Icon name="chart" size={14} />
-                <span>Sổ điểm</span>
+    <div className={`page-block students-viewport ${compact ? 'is-slim' : ''}`}>
+      {compact ? (
+        <div className="slim-bar">
+          {viewTabs}
+          {classSelect}
+          <button type="button" className="btn-primary slim-invite" onClick={inviteClass}>Mời học sinh</button>
+          <button type="button" className="icon-btn more-btn" aria-label={`Thao tác với ${sheetClass?.name ?? 'lớp'}`} aria-haspopup="dialog"
+            disabled={busy} onClick={() => setSheet('class')}>
+            <Icon name="more" size={18} />
+          </button>
+          {viewTab === 'gradebook' && searchBox}
+        </div>
+      ) : (
+        <div className="compact-students-toolbar">
+          {/* Một dải: tiêu đề, mục con, lọc lớp, tìm, hành động */}
+          <div className="compact-tb-row1">
+            <div className="row-gap compact-tb-title">
+              <span className="title-badge compact-badge">
+                <Icon name="users" size={20} />
+              </span>
+              <h1>Lớp &amp; Học sinh</h1>
+              {viewTabs}
+            </div>
+
+            <div className="compact-filters-group">
+              {classSelect}
+              {searchBox}
+            </div>
+
+            <div className="row-gap compact-tb-actions">
+              {canWrite && (
+                <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setDialog({ kind: 'create' })}>
+                  <Icon name="plus" size={15} /> Tạo lớp
+                </button>
+              )}
+              <button type="button" className="btn-primary btn-sm" onClick={inviteClass}>
+                <Icon name="users" size={15} /> Mời học sinh
               </button>
             </div>
-          </div>
-
-          <div className="compact-filters-group">
-            <CustomSelect
-              value={realGradebook ? gradebookGroup?.id || '' : groupId}
-              searchable
-              searchPlaceholder="Tìm lớp..."
-              ariaLabel="Chọn lớp học"
-              options={realGradebook ? classes.map((c) => ({ value: c.id, label: c.name })) : [
-                { value: '', label: `Tất cả các lớp (${classes.length})`, meta: `${students.length} HS` },
-                ...classes.map((c) => ({
-                  value: c.id,
-                  label: c.name,
-                  meta: `${c.studentCount} HS`,
-                })),
-                ...(noClassCount ? [{ value: NO_CLASS, label: 'Chưa xếp lớp', meta: `${noClassCount} HS` }] : []),
-              ]}
-              onChange={(val) => {
-                if (realGradebook) {
-                  setGradebookGroupId(val)
-                  return
-                }
-                setClassFilter(val)
-                setPage(0)
-              }}
-            />
-
-            <div className="search-box compact-search">
-              <Icon name="search" size={16} />
-              <input
-                placeholder="Tìm học sinh..."
-                aria-label="Tìm học sinh theo tên hoặc mã HS"
-                title="Tìm học sinh (tên, mã HS...)"
-                value={keyword}
-                onChange={(e) => {
-                  setKeyword(e.target.value)
-                  setPage(0)
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="row-gap compact-tb-actions">
-            {canWrite && (
-              <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setDialog({ kind: 'create' })}>
-                <Icon name="plus" size={15} /> Tạo lớp
-              </button>
-            )}
-            <button type="button" className="btn-primary btn-sm" onClick={() => setDialog({ kind: 'invite',
-              cls: (realGradebook ? gradebookGroup : selectedClassObj) ?? (classes.length === 1 ? classes[0] : null) })}>
-              <Icon name="users" size={15} /> Mời học sinh
-            </button>
           </div>
         </div>
-      </div>
+      )}
 
       {viewTab === 'gradebook' && source.mode === 'real' ? (
         gradebookGroup ? (
@@ -352,9 +451,14 @@ export default function StudentsPage({
         />
       ) : (
         <>
-          <div className={`master-detail students-master-detail ${mobileDetailOpen ? "is-mobile-detail" : ""}`}>
+          <div className={compact ? `slim-md ${mobileDetailOpen && selected ? 'has-detail' : ''}`
+            : `master-detail students-master-detail ${mobileDetailOpen ? 'is-mobile-detail' : ''}`}>
             {/* Cột Danh sách học sinh: Cuộn độc lập cố định chiều cao, không bị trôi */}
-            <section className="panel list-panel students-nav-col">
+            <section className={compact ? 'slim-list-col' : 'panel list-panel students-nav-col'}>
+              {compact ? <>
+                {searchBox}
+                {selectedClassObj?.note && <p className="slim-note">{selectedClassObj.note}</p>}
+              </> : <>
               <div className="panel-head compact-panel-head">
                 <div className="class-head">
                   <h2 title={selectedClassObj?.name}>{selectedClassObj?.name ?? (groupId ? 'Chưa xếp lớp' : 'Danh sách học sinh')}</h2>
@@ -376,8 +480,9 @@ export default function StudentsPage({
                   <button type="button" className="btn-secondary btn-sm" onClick={() => setDialog({ kind: 'invite', cls: selectedClassObj })}>Mời</button>
                 </div>
               )}
+              </>}
 
-              <div className="segmented-subtabs">
+              <div className={compact ? 'slim-seg' : 'segmented-subtabs'}>
                 <button
                   type="button"
                   className={`segmented-btn ${!supportOnly ? 'is-active' : ''}`}
@@ -396,8 +501,8 @@ export default function StudentsPage({
                 </button>
               </div>
 
-              <div ref={studentListRef} className="student-rows scrollable-student-list">
-                {filtered.length === 0 && <p className="small muted">{classStudents.length ? 'Không có học sinh phù hợp.' : 'Chưa có em nào. Bấm Mời để gửi mã cho học sinh.'}</p>}
+              <div ref={studentListRef} className={compact ? 'slim-list' : 'student-rows scrollable-student-list'}>
+                {filtered.length === 0 && <p className="small muted">{classStudents.length ? 'Không có học sinh phù hợp.' : `Chưa có em nào. Bấm ${compact ? '⋯ rồi Mời học sinh' : 'Mời'} để gửi mã cho học sinh.`}</p>}
                 {filtered.map((s) => {
                   const isSel = selected?.id === s.id
                   return (
@@ -405,17 +510,24 @@ export default function StudentsPage({
                       key={s.id}
                       type="button"
                       data-student-id={s.id}
-                      className={`student-row ${isSel ? 'is-selected' : ''}`}
+                      className={`${compact ? 'slim-row' : 'student-row'} ${isSel ? 'is-selected' : ''}`}
                       onClick={() => {
+                        listScroll.current = window.scrollY
                         setSelectedId(s.id)
                         setMobileDetailOpen(true)
-                        if (window.matchMedia("(max-width: 640px)").matches) window.scrollTo(0, 0)
                       }}
                     >
                       {/* Avatar Initials thay cho ảnh chụp cá nhân (AL-05) */}
                       <div className="avatar-initials-sm" title={s.name}>
                         {getInitials(s.name)}
                       </div>
+                      {compact ? <>
+                        <span className="slim-row-text">
+                          <strong>{s.name}</strong>
+                          <small>{classNameOf(s)}{needsSupport(s) && <> · <b>Cần kèm</b></>}</small>
+                        </span>
+                        <span className={`slim-tb ${needsSupport(s) ? 'is-low' : ''}`}>{num(s.average, 2)}<small>TB</small></span>
+                      </> : <>
                       <span className="student-row-text">
                         <strong>{s.name}</strong>
                         <span>{!groupId && `${classNameOf(s)} · `}TB {num(s.average, 2)}</span>
@@ -425,6 +537,7 @@ export default function StudentsPage({
                       ) : !real && s.active !== undefined && (
                         <span className={`dot-state ${needsSupport(s) ? 'is-warn' : 'is-ok'}`} />
                       )}
+                      </>}
                     </button>
                   )
                 })}
@@ -432,7 +545,39 @@ export default function StudentsPage({
             </section>
 
             {selected && (
-              <section className="detail-col">
+              <section className={compact ? 'slim-detail' : 'detail-col'}>
+                {compact ? <>
+                  <header className="slim-back">
+                    <button ref={backRef} type="button" className="icon-btn" aria-label="Quay lại danh sách học sinh" onClick={() => setMobileDetailOpen(false)}><Icon name="chevronLeft" size={20} /></button>
+                    <h1>Hồ sơ học sinh</h1>
+                    {studentMore}
+                  </header>
+                  <div className="panel slim-who">
+                    <div className="slim-who-name">
+                      <span className="avatar-initials-sm" aria-hidden="true">{getInitials(selected.name)}</span>
+                      <div>
+                        <h2>{selected.name}</h2>
+                        <p title={selected.id}>{real ? selected.id.slice(0, 8) : selected.id} · Vào {selected.joined || '—'}</p>
+                      </div>
+                      {studentMore}
+                    </div>
+                    <div className="slim-who-class">
+                      <span>Đang học <strong>{classNameOf(selected)}</strong></span>
+                      {canWrite && <button type="button" className="btn-secondary" aria-haspopup="dialog" disabled={busy} onClick={() => setSheet('move')}>{classOf(selected) ? 'Chuyển lớp' : 'Xếp lớp'}</button>}
+                    </div>
+                    <div className="slim-nums">
+                      <span className={needsSupport(selected) ? 'is-low' : ''}><strong>{num(selected.average, 2)}</strong>Điểm TB</span>
+                      {selected.scoreHistory && <span><strong>{selected.scoreHistory.length}</strong>Bài đã chấm</span>}
+                      <span><strong>{num(selected.completion, 0)}{Number.isFinite(selected.completion) ? '%' : ''}</strong>Hoàn thành</span>
+                    </div>
+                  </div>
+                  <div className="slim-seg" role="group" aria-label="Phần hồ sơ">
+                    {PROFILE_TABS.map((t) => (
+                      <button key={t.id} type="button" className={`segmented-btn ${subTab === t.id ? 'is-active' : ''}`} aria-pressed={subTab === t.id}
+                        onClick={() => setSubTab(t.id)}>{t.id === 'results' ? 'Kết quả' : t.label}</button>
+                    ))}
+                  </div>
+                </> : <>
                 <button type="button" className="btn-secondary student-mobile-back" onClick={() => setMobileDetailOpen(false)}><Icon name="chevronLeft" size={18} /> Danh sách học sinh</button>
                 {/* Banner Học sinh thu gọn: Layout ngang hiện đại, tiết kiệm 50% chiều cao */}
                 <div className="profile-banner compact-profile-banner">
@@ -462,7 +607,10 @@ export default function StudentsPage({
                               ...(classOf(selected) ? [{ value: LEAVE_CLASS, label: 'Bỏ khỏi lớp' }] : []),
                             ]}
                             onChange={(val) => {
-                              if (val !== classOf(selected)?.id) moveStudent(selected, classes.find((c) => c.id === val) ?? null)
+                              if (val !== classOf(selected)?.id) {
+                                moveStudent(selected, classes.find((c) => c.id === val) ?? null)
+                                  .catch((e) => onToast(`Chưa đổi được lớp. ${classError(e)}`))
+                              }
                             }}
                           />
                         ) : <span className="class-chip">{classNameOf(selected)}</span>}
@@ -483,23 +631,7 @@ export default function StudentsPage({
                     <button
                       type="button"
                       className="badge-pill is-btn"
-                      onClick={() =>
-                        blockWrite() || setReport({
-                          teacherName,
-                          studentName: selected.name,
-                          studentCode: selected.id,
-                          className: selected.className,
-                          average: `${selected.average.toLocaleString('vi-VN')} / 10`,
-                          completionText: `${selected.completion}%`,
-                          teacherNote: selected.comment,
-                          items: selected.assignments.map((a) => ({
-                            title: a.title,
-                            kind: a.kind,
-                            date: a.due,
-                            score: a.score != null ? a.score.toLocaleString('vi-VN') : a.status,
-                          })),
-                        })
-                      }
+                      onClick={() => openReport(selected)}
                       title="Xuất phiếu báo điểm gửi phụ huynh"
                     >
                       <Icon name="printer" size={15} />
@@ -539,6 +671,7 @@ export default function StudentsPage({
                     )
                   })}
                 </div>
+                </>}
 
                 {subTab === 'overview' && (
                   <div key="overview" className="student-tab-content fixed-overview-layout sp-overview subtab-pane-transition">
@@ -554,25 +687,9 @@ export default function StudentsPage({
                       <button
                         type="button"
                         className="btn-primary"
-                        onClick={() =>
-                          blockWrite() || setReport({
-                            teacherName,
-                            studentName: selected.name,
-                            studentCode: selected.id,
-                            className: selected.className,
-                            average: `${selected.average.toLocaleString('vi-VN')} / 10`,
-                            completionText: `${selected.completion}%`,
-                            teacherNote: selected.comment,
-                            items: selected.assignments.map((a) => ({
-                              title: a.title,
-                              kind: a.kind,
-                              date: a.due,
-                              score: a.score != null ? a.score.toLocaleString('vi-VN') : a.status,
-                            })),
-                          })
-                        }
+                        onClick={() => openReport(selected)}
                       >
-                        <Icon name="printer" size={16} /> Xuất phiếu gửi phụ huynh (PNG / PDF)
+                        <Icon name="printer" size={16} /> Xuất phiếu gửi phụ huynh{!compact && ' (PNG / PDF)'}
                       </button>
                     </div>
 
@@ -662,7 +779,7 @@ export default function StudentsPage({
                       <p>Gồm bài thầy cô giao và bài Kho chung đã giao cho em.</p>
                     </div>
                     <div className="results-bar">
-                      <div className="segmented-subtabs" role="group" aria-label="Lọc bài theo trạng thái">
+                      <div className={compact ? 'slim-seg is-four' : 'segmented-subtabs'} role="group" aria-label="Lọc bài theo trạng thái">
                         {RESULT_FILTERS.map((f) => (
                           <button key={f} type="button" className={`segmented-btn ${resultFilter === f ? 'is-active' : ''}`}
                             aria-pressed={resultFilter === f} onClick={() => setResultFilter(f)}>
@@ -670,8 +787,8 @@ export default function StudentsPage({
                           </button>
                         ))}
                       </div>
-                      <span className="muted small">Đang hiện {shownAssignments.length} / {matchedAssignments.length} bài</span>
-                      {matchedAssignments.length > 3 && (
+                      {!compact && <span className="muted small">Đang hiện {shownAssignments.length} / {matchedAssignments.length} bài</span>}
+                      {!compact && matchedAssignments.length > 3 && (
                         <button type="button" className="btn-secondary btn-sm" onClick={() => setShowAllResults(!showAllResults)}>
                           {showAllResults ? 'Thu gọn (3 bài)' : `Xem tất cả (${matchedAssignments.length} bài)`}
                         </button>
@@ -743,7 +860,7 @@ export default function StudentsPage({
             onToast(`Đã xóa ${dialog.cls.name}.`)
           }, () => setClassFilter((current) => (current === dialog.cls.id ? NO_CLASS : current)))}>
           <p>
-            {classStudents.length > 0 && `${classStudents.length} em về Chưa xếp lớp, không mất bài hay điểm. `}
+            {deleteCount > 0 && `${deleteCount} em về Chưa xếp lớp, không mất bài hay điểm. `}
             Mã mời của lớp hết dùng.
           </p>
         </SaveDialog>
@@ -755,12 +872,54 @@ export default function StudentsPage({
             onToast(`Đã thôi dạy ${dialog.student.name}.`)
           }, () => setMobileDetailOpen(false))}>
           <p>Khóa học, bài giảng và bài chưa làm do thầy cô giao cho em sẽ bị gỡ; thêm em lại cũng không tự trả. Thầy cô không xem được điểm của em nữa. Tài khoản của em vẫn còn.</p>
-          <p>Nếu chỉ muốn đổi lớp, dùng ô lớp cạnh tên em.</p>
+          <p>Nếu chỉ muốn đổi lớp, dùng {compact ? 'nút Chuyển lớp dưới tên em' : 'ô lớp cạnh tên em'}.</p>
+        </SaveDialog>
+      )}
+      {dialog?.kind === 'move' && (
+        <SaveDialog danger={!dialog.to} onClose={() => setDialog(null)}
+          title={dialog.to ? `Chuyển ${dialog.student.name} sang ${dialog.to.name}?` : `Bỏ ${dialog.student.name} khỏi ${classNameOf(dialog.student)}?`}
+          action={dialog.to ? 'Chuyển lớp' : 'Bỏ khỏi lớp'} onSave={() => moveStudent(dialog.student, dialog.to)}>
+          <p>{classNameOf(dialog.student)} → <strong>{dialog.to?.name ?? 'Chưa xếp lớp'}</strong></p>
+          <p>{dialog.to ? 'Bài đã giao giữ nguyên. Bài cũ của lớp mới không tự thêm.' : 'Em vẫn là học sinh của thầy cô, bài đã giao giữ nguyên.'}</p>
         </SaveDialog>
       )}
       {dialog?.kind === 'invite' && (
         <InviteDialog classes={classes} cls={dialog.cls} onPick={(cls) => setDialog({ kind: 'invite', cls })}
           onCreate={canWrite ? () => setDialog({ kind: 'create' }) : undefined} onToast={onToast} onClose={() => setDialog(null)} />
+      )}
+
+      {compact && (
+        <ToolSheet open={sheet !== null} onClose={closeSheet} compactQuery="(max-width: 1024px)"
+          title={sheet === 'class' ? sheetClass?.name ?? 'Lớp & Học sinh'
+            : sheet === 'move' && selected ? `${classOf(selected) ? 'Chuyển' : 'Xếp'} lớp cho ${selected.name}` : selected?.name ?? ''}>
+          {sheet === 'class' && <>
+            <p className="slim-sheet-note">{sheetClass
+              ? <>Mã vào lớp <strong>{sheetClass.inviteCode}</strong>{sheetClass.note && ` · ${sheetClass.note}`}</>
+              : canWrite && 'Chọn một lớp để sửa tên, đổi mã mời hoặc xóa lớp.'}</p>
+            <SheetActions onClose={closeSheet} items={[
+              { label: 'Mời học sinh', note: 'Mã, link hoặc QR', onClick: inviteClass },
+              ...(canWrite ? [{ label: 'Tạo lớp', onClick: () => setDialog({ kind: 'create' }) }] : []),
+              ...(canWrite && sheetClass ? [
+                { label: 'Sửa tên, ghi chú', onClick: () => setDialog({ kind: 'edit', cls: sheetClass }) },
+                { label: 'Đổi mã mời', onClick: () => setDialog({ kind: 'code', cls: sheetClass }) },
+                { label: 'Xóa lớp', danger: true, onClick: () => setDialog({ kind: 'delete', cls: sheetClass }) },
+              ] : []),
+            ]} />
+          </>}
+          {sheet === 'student' && selected && <SheetActions onClose={closeSheet} items={[
+            { label: 'Xuất phiếu', note: 'Phiếu báo điểm gửi phụ huynh', onClick: () => openReport(selected) },
+            ...(canWrite ? [{ label: 'Thôi dạy em này', danger: true, onClick: () => setDialog({ kind: 'stop', student: selected }) }] : []),
+          ]} />}
+          {sheet === 'move' && selected && <>
+            <p className="slim-sheet-note">Đang học: {classNameOf(selected)}. Chọn lớp xong còn một bước hỏi lại.</p>
+            <SheetActions onClose={closeSheet} items={[
+              ...classes.filter((c) => c.id !== classOf(selected)?.id).map((c) => (
+                { label: c.name, note: c.note, onClick: () => setDialog({ kind: 'move' as const, student: selected, to: c }) })),
+              ...(classOf(selected) ? [{ label: 'Bỏ khỏi lớp', note: 'Em vẫn là học sinh của thầy cô', danger: true,
+                onClick: () => setDialog({ kind: 'move', student: selected, to: null }) }] : []),
+            ]} />
+          </>}
+        </ToolSheet>
       )}
 
       {/* Modal Cập nhật Liên hệ Phụ huynh (AL-05) */}

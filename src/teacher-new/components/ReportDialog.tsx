@@ -8,10 +8,12 @@ export default function ReportDialog({ label, onClose, children, className = '' 
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
   close.current = onClose
+  const opener = useRef<HTMLElement | null>(null)
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
+    // StrictMode chạy lại effect khi tiêu điểm đã vào hộp: giữ nút mở của lần đầu
+    opener.current ??= document.activeElement as HTMLElement | null
     ref.current?.showModal()
-    return () => { if (opener?.isConnected) opener.focus() }
+    return () => { if (opener.current?.isConnected) opener.current.focus() }
   }, [])
   return createPortal(<dialog ref={ref} className={`rep-dialog ${className}`} aria-label={label} tabIndex={-1}
     onKeyDown={(e) => {

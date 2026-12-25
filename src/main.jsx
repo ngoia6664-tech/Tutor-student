@@ -9,7 +9,7 @@ import { AuthProvider } from './contexts/AuthContext.jsx'
 import App from './App.jsx'
 import SpaceBackdrop from './components/SpaceBackdrop.jsx'
 import { installPressFx } from './lib/pressFx.js'
-import { isLibraryEditorFrame } from './lib/libraryEditorFrame'
+import { markLibraryEditorFrame } from './lib/libraryEditorFrame'
 
 installPressFx()
 
@@ -33,7 +33,7 @@ const root = createRoot(document.getElementById('root'))
 if (configError) {
   root.render(<ConfigError message={configError} />)
 } else {
-  const embedded = isLibraryEditorFrame()
+  const embedded = markLibraryEditorFrame()
   // Trình soạn có lịch sử riêng để nút Quay lại của trình duyệt không đổi route trong iframe.
   const router = embedded && createMemoryRouter([{ path: '*', element: <App /> }], {
     initialEntries: [location.pathname + location.search + location.hash],

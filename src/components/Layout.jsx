@@ -1,4 +1,4 @@
-import { matchPath, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { matchPath, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { prefetchPages } from '../pages/registry.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
@@ -51,6 +51,7 @@ import { RESTORE } from './ListLink.jsx'
 import { listUrl, rememberList } from '../lib/navMemory.js'
 import { isAppProject } from '../lib/teacherData/access'
 import { isFocusPage } from '../lib/focusPage.js'
+import { readGoogleReturn } from '../lib/googleAuth.js'
 import TutorTodoPanel from './TutorTodoPanel.jsx'
 import TutorRecentPanel from './TutorRecentPanel.jsx'
 import StudentTodayPanel from './StudentTodayPanel.jsx'
@@ -274,6 +275,17 @@ export default function Layout() {
   const fromLabRef = useRef(false)
   const labWalkInRef = useRef(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Vừa liên kết Google xong (hoặc lỗi): mở lại Cài đặt để thấy kết quả, dọn địa chỉ
+  const [googleError, setGoogleError] = useState(/** @type {string | null} */ (null))
+  const navigate = useNavigate()
+  useEffect(() => {
+    const back = readGoogleReturn(window.location.href)
+    if (!back?.linking) return
+    setGoogleError(back.error)
+    setSettingsOpen(true)
+    navigate(back.path, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // Nút "⋯" mở các mục ít dùng: trong nhóm menu (navMore) và cụm nút cuối thanh bên (footMore)
   const [navMore, setNavMore] = useState(false)
   const [footMore, setFootMore] = useState(false)
@@ -366,7 +378,7 @@ export default function Layout() {
 
   const brand = (
     <span className="brand">
-      <img className="brand-mark" src="/app-icon.svg?v=2" alt="" /> <span className="brand-text">Study with Duy Anh</span>
+      <img className="brand-mark" src="/app-icon.svg?v=4" alt="" /> <span className="brand-text">Danlora</span>
     </span>
   )
 
@@ -670,7 +682,7 @@ export default function Layout() {
       )}
       {settingsOpen && (
         <Suspense fallback={null}>
-          <SettingsPanel onClose={() => setSettingsOpen(false)} />
+          <SettingsPanel googleError={googleError} onClose={() => { setSettingsOpen(false); setGoogleError(null) }} />
         </Suspense>
       )}
     </div>

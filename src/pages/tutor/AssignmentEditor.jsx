@@ -46,7 +46,7 @@ function toFormExercise(e) {
     qImages: packed.images,
     answer_md: e.answer_md || '',
     method_md: e.method_md || '',
-    mcq: [{ text: '' }, { text: '' }, { text: '' }, { text: '' }],
+    mcq: /** @type {{ text: string, fixed?: boolean }[]} */ ([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]),
     mcqCorrect: -1,
     blanks: [{ statement: '', answer: '' }],
     tf: ['a', 'b', 'c', 'd'].map(() => ({ statement: '', answer: null })),
@@ -56,7 +56,7 @@ function toFormExercise(e) {
   // Câu mới (chưa có options) giữ khung trống mặc định: 4 phương án / 4 ý
   if (kind === 'mcq' && e.options?.length) {
     const opts = e.options
-    base.mcq = opts.map((o) => ({ text: o.text || '' }))
+    base.mcq = opts.map((o) => ({ text: o.text || '', ...(o.fixed === true && { fixed: true }) }))
     base.mcqCorrect = opts.findIndex((o) => o.label === e.correct)
   }
   if (kind === 'fill_blank' && e.options?.length) {
@@ -75,7 +75,7 @@ function toFormExercise(e) {
 function fromFormExercise(form) {
   const ex = { ...form, question_md: unpackImages(form.question_md, form.qImages || []) }
   if (ex.kind === 'mcq') {
-    const options = ex.mcq.map((o, i) => ({ label: letter(i), text: o.text.trim() }))
+    const options = ex.mcq.map((o, i) => ({ label: letter(i), text: o.text.trim(), ...(o.fixed === true && { fixed: true }) }))
     const correct = ex.mcqCorrect >= 0 ? letter(ex.mcqCorrect) : null
     const right = options[ex.mcqCorrect]
     return toExercisePayload({
@@ -545,7 +545,7 @@ const ExerciseEditCard = memo(function ExerciseEditCard({ ex, i, last, only, par
 
 // Soạn phương án trắc nghiệm; chấm tròn bên trái là phương án đúng
 function McqEditor({ ex, index, onChange }) {
-  const setText = (j, text) => onChange({ mcq: ex.mcq.map((o, k) => (k === j ? { text } : o)) })
+  const setText = (j, text) => onChange({ mcq: ex.mcq.map((o, k) => (k === j ? { ...o, text } : o)) })
   const remove = (j) =>
     onChange({
       mcq: ex.mcq.filter((_, k) => k !== j),

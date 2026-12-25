@@ -31,6 +31,7 @@ import ExamBuilderPage from './pages/ExamBuilderPage'
 import GradingPage from './pages/GradingPage'
 import LibraryPage, { type LibraryTarget } from './pages/LibraryPage'
 import OverviewPage from './pages/OverviewPage'
+import { useCompactLayout } from './components/ToolSheet'
 import AssignmentTrackingDialog from './components/AssignmentTrackingDialog'
 import SchedulePage from './pages/SchedulePage'
 import StudentsPage, { getInitials, type StudentsTarget } from './pages/StudentsPage'
@@ -668,6 +669,15 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
   // Trang chủ tự chờ từng khối; tab khác chờ phần của mình (undefined = đang tải, null = hỏng)
   const job = tab === 'overview' ? undefined : TAB_JOB[tab]
   const tabData = !job ? true : job !== 'reports' ? data[job] : reports.data ?? (reports.loading ? undefined : null)
+  // Điện thoại, iPad dọc: thanh đầu gọn một hàng; ô riêng của từng trang xuống hàng ngay dưới (.slim-under)
+  const compact = useCompactLayout('(max-width: 1024px)')
+  const slim = compact && role === 'teacher'
+  const pageSlot = role !== 'teacher' ? null : tab === 'grading' ? <div className="grading-header-slot" ref={setGradingHeaderSlot} />
+    : tab === 'library' ? <div className="library-header-slot" ref={setLibHeaderSlot} />
+    : tab === 'exam-builder' ? <div id="exam-header-slot" className="exam-header-slot" />
+    : tab === 'reports' ? <div id="reports-header-slot" className="reports-header-slot" />
+    : ['versions', 'schedule', 'community'].includes(tab) ? <div id="page-header-slot" className="page-header-slot" />
+    : showGreeting ? <div className="ov-header-slot" ref={setOvHeaderSlot} /> : null
   const isFixedViewport =
     role === 'teacher' &&
     (tab === 'overview' || tab === 'students' || tab === 'library' || tab === 'exam-builder' || tab === 'grading' || tab === 'reports')
@@ -697,13 +707,10 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                 })
               }}
             >
-              <img className="brand-logo" src="/images/panda-logo.webp" alt="Panda Logo" />
+              <img className="brand-logo" src="/app-icon.svg?v=4" alt="Danlora" />
               {!rail && (
                 <div className="brand-text-wrap">
-                  <small>Study with</small>
-                  <strong>
-                    Duy Anh <span className="leaf-badge"><Icon name="leaf" size={15} /></span>
-                  </strong>
+                  <strong>Danlora</strong>
                 </div>
               )}
             </a>
@@ -803,14 +810,14 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
           {!rail && (
             <div className="sidebar-term-badge">
               {!real && <strong>Học kỳ I · 2026–2027</strong>}
-              <span>Study with Duy Anh</span>
+              <span>Danlora</span>
             </div>
           )}
         </aside>
 
         {/* Không gian làm việc chính */}
         <div className="workspace">
-          <header className={`top-header ${showGreeting ? '' : 'is-compact'}`}>
+          <header className={`top-header ${showGreeting && !slim ? '' : 'is-compact'} ${slim ? 'is-slim' : ''}`}>
             <div className="header-left-slot">
               <button
                 type="button"
@@ -824,17 +831,13 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
               </button>
               <strong className="mobile-page-title">{navLabel}</strong>
               {role === 'teacher' && tabData === undefined && <h1 className="library-header-title">{navLabel}</h1>}
-              {role === 'teacher' && tab === 'grading' && <div className="grading-header-slot" ref={setGradingHeaderSlot} />}
-              {role === 'teacher' && tab === 'library' && <div className="library-header-slot" ref={setLibHeaderSlot} />}
-              {role === 'teacher' && tab === 'exam-builder' && <div id="exam-header-slot" className="exam-header-slot" />}
-              {role === 'teacher' && tab === 'reports' && <div id="reports-header-slot" className="reports-header-slot" />}
-              {role === 'teacher' && ['versions', 'schedule', 'community'].includes(tab) && <div id="page-header-slot" className="page-header-slot" />}
-              {showGreeting && <div className="ov-header-slot" ref={setOvHeaderSlot} />}
+              {!slim && pageSlot}
             </div>
 
             <div className="header-tools" ref={headerToolsRef}>
               {/* Tìm kiếm nhanh toàn cục Ctrl+K */}
-              <div ref={searchWrapRef} className="global-search-wrap">
+              <div ref={searchWrapRef} className={`global-search-wrap ${slim && searchOpen ? 'is-open' : ''}`}
+                onBlur={(e) => { if (slim && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setSearchOpen(false) }}>
                 <div className="search-box">
                   <Icon name="search" size={16} />
                   <input
@@ -885,6 +888,11 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     title="Tìm lớp, học sinh, bài tập, tài liệu... (Ctrl+K)"
                   />
                 </div>
+                {slim && searchOpen && (
+                  <button type="button" className="icon-btn slim-search-close" aria-label="Đóng tìm nhanh" onClick={() => { setSearchOpen(false); searchInputRef.current?.blur() }}>
+                    <Icon name="close" size={18} />
+                  </button>
+                )}
                 {searchOpen && (
                   <div id={searchListId} className="global-search-drop" role="listbox" aria-label="Kết quả tìm nhanh">
                     {!globalQuery.trim() ? (
@@ -930,14 +938,19 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
 
               {/* Cụm icon: Sáng/Tối, Thông báo, Cài đặt, Hỏi đáp */}
               <div className="utility-pill">
-                <button
+                {slim && (
+                  <button type="button" className="slim-search-btn" aria-label="Tìm nhanh trong cả app" onClick={() => searchInputRef.current?.focus()}>
+                    <Icon name="search" size={20} />
+                  </button>
+                )}
+                {!slim && <button
                   type="button"
                   aria-label={dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
                   title={dark ? 'Giao diện sáng' : 'Giao diện tối'}
                   onClick={() => setDark((d) => !d)}
                 >
                   {dark ? '☀' : '☾'}
-                </button>
+                </button>}
                 <button
                   ref={bellRef}
                   type="button"
@@ -952,7 +965,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                   <Icon name="bell" size={18} />
                   <span className="notif-dot" />
                 </button>
-                <button
+                {!slim && <><button
                   type="button"
                   aria-label="Cài đặt"
                   title="Cài đặt không gian làm việc"
@@ -967,7 +980,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                   onClick={() => setHelpOpen(true)}
                 >
                   <Icon name="help" size={18} />
-                </button>
+                </button></>}
               </div>
 
               {/* Popover Thông báo (AL-09: Bài nộp, Báo lỗi câu hỏi, Góp ý) */}
@@ -1035,6 +1048,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                 <button
                   type="button"
                   className="account-chip"
+                  aria-label={slim ? 'Tài khoản và cài đặt' : undefined}
                   aria-expanded={accountOpen}
                   onClick={() => {
                     setAccountOpen((v) => !v)
@@ -1061,9 +1075,19 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     </div>
 
                     <div className="account-pop-actions">
+                      {slim && (
+                        <button type="button" className="pop-menu-btn" onClick={() => { setAccountOpen(false); setDark((d) => !d) }}>
+                          <Icon name={dark ? 'sun' : 'moon'} size={16} /> {dark ? 'Giao diện sáng' : 'Giao diện tối'}
+                        </button>
+                      )}
                       <button type="button" className="pop-menu-btn" onClick={() => { setAccountOpen(false); setSettingsOpen(true) }}>
                         <Icon name="settings" size={16} /> Cài đặt hiển thị
                       </button>
+                      {slim && (
+                        <button type="button" className="pop-menu-btn" onClick={() => { setAccountOpen(false); setHelpOpen(true) }}>
+                          <Icon name="help" size={16} /> Hướng dẫn thao tác
+                        </button>
+                      )}
                       <button type="button" className="pop-menu-btn" onClick={() => { setAccountOpen(false); if (!blockWrite()) setToast('Đã mở hộp thoại đổi mật khẩu an toàn.') }}>
                         <Icon name="shield" size={16} /> Bảo mật & Đổi mật khẩu
                       </button>
@@ -1089,6 +1113,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
               </div>
             </div>
           </header>
+          {slim && <div className="slim-under">{pageSlot}</div>}
 
           <main className="main-sheet" key={`${role}-${role === 'teacher' ? tab : adminTab}`}>
             {real && (role === 'admin' || !REAL_TABS.has(tab)) ? (
@@ -1192,6 +1217,7 @@ function Workspace({ real, src, data, busy, onLoad, onSignOut, onRetry, reload: 
                     target={studentsTarget}
                     onTrackAssignment={(id, groupId) => setTracking({ id, groupId })}
                     canWrite={data.me.role === 'teacher'}
+                    compact={compact}
                     onReload={reloadRoster}
                     onUpdateCell={handleUpdateMatrixCell}
                     onToast={setToast}

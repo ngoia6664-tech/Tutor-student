@@ -353,8 +353,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   flex-shrink: 0;
 }
 .brand-logo-light, .brand-logo-dark {
-  width: 38px;
-  height: 30px;
+  width: 40px;
+  height: 41px;
   display: none;
 }
 :root[data-theme="light"] .brand-logo-light { display: block; }
@@ -504,7 +504,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .action-chip { display: none; }
 }
 @media (max-width: 420px) {
-  .brand-link span { display: none; } /* logo DA vẫn nhận diện, nhường chỗ cho nút Đăng nhập */
+  .brand-link span { display: none; } /* logo gấu vẫn nhận diện, nhường chỗ cho nút Đăng nhập */
 }
 svg[stroke="currentColor"] { stroke-linecap: round; stroke-linejoin: round; }
 

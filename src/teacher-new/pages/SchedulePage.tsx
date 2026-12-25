@@ -145,7 +145,7 @@ export default function SchedulePage({
   }, [editingSlotId, formDay, formTime, formRoom, formClass, weekSlots])
 
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
-  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')), [])
+  useEffect(() => setHeaderSlot(document.getElementById('page-header-slot')))
 
   function toggleStatus(id: string) {
     setSlots((prev) =>
@@ -430,8 +430,8 @@ export default function SchedulePage({
               <Icon name="chevronRight" size={16} />
             </button>
           </div>
-          <button type="button" className="btn-primary btn-sm motion-press" onClick={() => openAddModal()}>
-            <Icon name="plus" size={14} /> Thêm buổi dạy
+          <button type="button" className="btn-primary btn-sm motion-press" aria-label="Thêm buổi dạy" onClick={() => openAddModal()}>
+            <Icon name="plus" size={14} /> <span className="slim-hide">Thêm buổi dạy</span><span className="slim-only">Thêm</span>
           </button>
         </>,
         headerSlot,

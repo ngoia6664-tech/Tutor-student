@@ -62,7 +62,7 @@ export function AuthProvider({ children }) {
         if (error) message = errMsg(error)
         else if (!data)
           message =
-            'Tài khoản này chưa có hồ sơ trong bảng profiles. Hãy chạy lại supabase/schema.sql (phần tạo hồ sơ cho tài khoản có sẵn) – xem README.'
+            'Tài khoản này chưa có hồ sơ. Hãy đăng xuất rồi đăng nhập lại, hoặc báo quản trị viên.'
         else if (!['student', 'teacher', 'admin'].includes(data.role)) message = `Vai trò không hợp lệ: ${data.role}`
         // Lỗi mạng mà đang có hồ sơ đã lưu của đúng người này: giữ hồ sơ cũ, không chặn app
         if (error) return setProfileState((s) => (s.userId === userId && s.profile ? s : { userId, profile: null, error: message }))

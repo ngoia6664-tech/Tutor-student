@@ -26,6 +26,8 @@
 @import './styles/panda-shop.css';
 @import './styles/panda-dock.css';
 @import './styles/economy.css';
-@import './styles/auth.css';
+@import './styles/login.css';
+@import './styles/consent.css';
 @import './styles/dash-intro.css';
+@import './styles/library-frame.css';
 /* Khung giáo viên mới (Chặng 2): mọi luật nằm dưới .td-shell */

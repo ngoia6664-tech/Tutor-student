@@ -1,10 +1,11 @@
 // Hộp thoại sửa cây Kho: khóa, chủ đề, chương, chủ đề lấy từ Kho, thư mục, nhập mục lục, chuyển nhiều bài
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { isLooseCourse, LOOSE_MINE, type Chapter, type Course, type CourseLink, type ItemsResult, type LibraryFolder, type LibraryItemRef, type Me, type TeacherData } from '../../lib/teacherData'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { isLooseCourse, LOOSE_MINE, type Chapter, type Course, type CourseLink, type ItemsResult, type LibraryFolder, type LibraryMaterial, type Me, type TeacherData } from '../../lib/teacherData'
 import { NO_SECTION } from '../../lib/teacherData/libraryTree'
 import { askConfirm, registerDialogHost } from '../../lib/dialog.js'
 import { errMsg } from '../../lib/errors.js'
-import { coursesFor, GRADES, isMine, LOSE_ACCESS, readOutline, type OutlineItem, type Place } from '../utils/khoTree'
+import { useAsync } from '../../lib/useAsync.js'
+import { coursesFor, GRADES, isMine, itemRef, LOSE_ACCESS, notifyTargets, readOutline, type NotifyRow, type OutlineItem, type Place } from '../utils/khoTree'
 import type { TreeSelection } from '../utils/libraryNav'
 import { plain } from '../utils/quickSearch'
 import Icon from './Icon'
@@ -21,6 +22,7 @@ export type KhoDialog =
   | { type: 'folder'; chapterId: string; folder?: LibraryFolder; onSaved?: TreeSelection }
   | { type: 'outline'; place: Place }
   | { type: 'move-items'; count: number; chapterId: string | null; folders: LibraryFolder[]; onMove: (to: MoveTarget) => Promise<void> }
+  | { type: 'notify'; title: string; items: LibraryMaterial[] }
   | { type: 'result'; title: string; failed: ItemsResult['failed'] }
 
 export type KhoDone = {
@@ -65,7 +67,7 @@ export function KhoConfirmHost() {
 
 /** Khung chung: đang lưu thì khóa hết, lỗi hiện cạnh nút và giữ chữ đang gõ, có thay đổi mà đóng thì hỏi */
 function FormDialog({ title, saveLabel = 'Lưu', disabled, dirty, wide, onClose, onSave, onFailed, children }: {
-  title: string; saveLabel?: string; disabled?: boolean; dirty?: boolean; wide?: boolean
+  title: string; /** null: không có việc gì để làm, chỉ còn nút Đóng */ saveLabel?: string | null; disabled?: boolean; dirty?: boolean; wide?: boolean
   onClose: () => void; onSave: () => Promise<void>; onFailed: () => void; children: ReactNode
 }) {
   const running = useRef(false)
@@ -98,8 +100,8 @@ function FormDialog({ title, saveLabel = 'Lưu', disabled, dirty, wide, onClose,
       <fieldset disabled={saving}>{children}</fieldset>
       {error && <p className="rep-error" role="alert">{error}</p>}
       <div className="modal-actions">
-        <button type="button" className="btn-secondary" disabled={saving} onClick={() => void close()}>Hủy</button>
-        <button type="submit" className="btn-primary" disabled={saving || disabled}>{saving ? 'Đang lưu…' : saveLabel}</button>
+        <button type="button" className="btn-secondary" disabled={saving} onClick={() => void close()}>{saveLabel === null ? 'Đóng' : 'Hủy'}</button>
+        {saveLabel !== null && <button type="submit" className="btn-primary" disabled={saving || disabled}>{saving ? 'Đang lưu…' : saveLabel}</button>}
       </div>
     </form>
   </ReportDialog>
@@ -382,6 +384,57 @@ function MoveItemsDialog({ count, chapterId, folders, onMove, ...shared }: Share
   </FormDialog>
 }
 
+const toggled = (list: string[], ids: string[], on: boolean) => on ? [...new Set([...list, ...ids])] : list.filter((id) => !ids.includes(id))
+
+/** Báo bài trong khóa: chỉ hiện bài còn em chưa được báo. Báo rồi không rút được nên không chọn sẵn bài khi có nhiều bài. */
+function NotifyDialog({ title, items, ...shared }: Shared & Extract<KhoDialog, { type: 'notify' }>) {
+  const { source } = shared
+  const { data, loading, error, reload } = useAsync(() => Promise.all([source.courseNotifyOptions(items.map(itemRef)), source.roster()]), []) as {
+    data: [NotifyRow[], Awaited<ReturnType<TeacherData['roster']>>] | null; loading: boolean; error: string | null; reload: () => void
+  }
+  const [picked, setPicked] = useState(items.length === 1 ? [items[0].id] : [])
+  const [skipped, setSkipped] = useState<string[]>([])
+  const rows = data?.[0].filter((r) => r.studentIds.length) ?? []
+  const rowIds = rows.map((r) => r.item.id)
+  const allPicked = rowIds.every((id) => picked.includes(id))
+  const send = notifyTargets(rows, picked, skipped)
+  const people = send.students.map((id) => data?.[1].students.find((s) => s.id === id) ?? { id, name: 'Học sinh chưa rõ tên', className: '' })
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+  const classes = [...new Set(people.map((s) => s.className))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }))
+  return <FormDialog title={`Báo học sinh: “${title}”`} saveLabel={rows.length ? `Báo ${send.studentIds.length} em` : null} disabled={!send.studentIds.length}
+    onClose={shared.onClose} onFailed={() => { reload(); shared.onFailed() }} onSave={async () => {
+      const { notified } = await source.notifyCourseItems(send.items, send.studentIds)
+      if (!notified) throw new Error('Chưa báo thêm em nào: các em vừa được báo hoặc vừa làm bài rồi.')
+      await shared.onDone({ message: `Đã báo ${notified} em.` })
+    }}>
+    {error ? <p role="alert">{error}{' '}<button type="button" className="btn-link" onClick={reload}>Thử lại</button></p>
+      : loading ? <p className="muted" role="status">Đang tải…</p>
+      : !rows.length ? <p role="status">Không còn em nào để báo. Các em có khóa đã được báo hoặc đã làm bài, hoặc khóa chưa giao cho em nào.</p>
+      : <>
+        <p className="small">Các em thấy bài ở Bài cần làm và được chuông báo. Đã báo thì không rút lại được.</p>
+        <div className="kho-notify" role="group" aria-label="Bài cần báo">
+          {rows.length > 1 && <label className="is-head"><input type="checkbox" checked={allPicked}
+            onChange={(e) => setPicked(e.target.checked ? rowIds : [])} /><strong>Tất cả {rows.length} bài</strong></label>}
+          {rows.map((r) => <label key={r.item.id}><input type="checkbox" checked={picked.includes(r.item.id)}
+            onChange={(e) => setPicked((list) => toggled(list, [r.item.id], e.target.checked))} />
+            <span>{items.find((m) => m.id === r.item.id)?.title}</span><small className="muted">{r.studentIds.length} em chưa được báo</small></label>)}
+        </div>
+        {people.length ? <div className="kho-notify" role="group" aria-label="Báo cho">
+          {classes.map((name) => {
+            const group = people.filter((s) => s.className === name)
+            const ids = group.map((s) => s.id)
+            return <Fragment key={name}>
+              <label className="is-head"><input type="checkbox" checked={ids.every((id) => !skipped.includes(id))}
+                onChange={(e) => setSkipped((list) => toggled(list, ids, !e.target.checked))} /><strong>{name || 'Chưa xếp nhóm'} ({ids.length} em)</strong></label>
+              {group.map((s) => <label key={s.id}><input type="checkbox" checked={!skipped.includes(s.id)}
+                onChange={(e) => setSkipped((list) => toggled(list, [s.id], !e.target.checked))} /><span>{s.name}</span></label>)}
+            </Fragment>
+          })}
+        </div> : <p className="muted small">Chọn bài để thấy các em sẽ được báo.</p>}
+      </>}
+  </FormDialog>
+}
+
 export default function KhoDialogs({ dialog, ...shared }: Shared & { dialog: KhoDialog }) {
   const { source } = shared
   switch (dialog.type) {
@@ -408,6 +461,7 @@ export default function KhoDialogs({ dialog, ...shared }: Shared & { dialog: Kho
       }} />
     case 'outline': return <OutlineDialog {...shared} place={dialog.place} />
     case 'move-items': return <MoveItemsDialog {...shared} {...dialog} />
+    case 'notify': return <NotifyDialog {...shared} {...dialog} />
     case 'result': return <ReportDialog label={dialog.title} onClose={shared.onClose}>
       <div className="modal-card rep-confirm kho-confirm">
         <h2>{dialog.title}</h2>
