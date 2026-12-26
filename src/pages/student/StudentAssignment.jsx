@@ -23,18 +23,16 @@ import { askConfirm, notifyDone } from '../../lib/dialog.js'
 import { UNLOCK_PRAISE, useStudyLock } from '../../lib/studyLock.js'
 import { setStudyChapter, useStudyChapterId } from '../../lib/studyNow.js'
 import { DueBadge, StatusBadge, TypeBadge } from '../../components/Badges.jsx'
-import { ExamNav, PartHeading } from '../../components/ExamParts.jsx'
+import { PartHeading } from '../../components/ExamParts.jsx'
 import SubmitPanel from './SubmitPanel.jsx'
-import ReportQuestion from '../../components/ReportQuestion.jsx'
-import MarkHard from '../../components/MarkHard.jsx'
-import AnswerProgress from '../../components/AnswerProgress.jsx'
-import QuestionGrid from '../../components/QuestionGrid.jsx'
+import { CauThem, TaiLieu, TienDoBai, useNarrow } from './LamBai.jsx'
 import { scrollToY } from '../../lib/scroller.js'
 import ResultProgress from '../../components/ResultProgress.jsx'
 import { loadAnswerNotes, NOTE_LABEL } from '../../lib/answerNotes.js'
 import { blankMatches, countResults, questionResult } from '../../lib/questionResult.js'
 import { loadMyQuestionScores } from '../../lib/questionScores.js'
 import ListLink from '../../components/ListLink.jsx'
+import { todoUrl } from '../../components/StudentNav.jsx'
 // Bản nháp câu trả lời (trên máy + máy chủ); trang Bài cần làm đọc lại để hiện "Đang làm dở"
 import { useDraftSync } from '../../lib/useDraftSync.js'
 import { EXAM_STATE_LABEL, examErrorMessage, examStateLabel, formatTimeVN, isMissingExamRpc, myExamStatus, myHeldRecipients, mySubmissionAnswers, readHeldFeedback } from '../../lib/examApi.js'
@@ -354,7 +352,7 @@ export default function StudentAssignment() {
     return (
       <div>
         <ErrorBox message={error} onRetry={reload} />
-        <ListLink to="/student">← Về danh sách bài</ListLink>
+        <ListLink to={todoUrl()}>← Về danh sách bài</ListLink>
       </div>
     )
   if (data.moved) return <Navigate to={`/student/assignments/${data.moved}`} replace />
@@ -381,26 +379,37 @@ export default function StudentAssignment() {
   const { rec, assignment: a } = data
   const submitted = rec.status !== 'todo'
   const { retryNo } = data
+  // Đang làm bài: thanh trên, nút Quay lại, tên bài do AnswerView vẽ (chế độ tập trung)
+  const doing = !data.waiting && (!submitted || retrying)
+  const meta = (
+    <div className="row">
+      {a.is_exam && <span className="badge badge-new">Đề thi</span>}
+      <TypeBadge type={a.type} />
+      {submitted && examLabel ? <span className="badge">{examLabel}</span> : <StatusBadge status={rec.status} />}
+      {submitted && retrying && <span className="badge badge-warn">Đang làm lại lần {retryNo}</span>}
+      {!examStatus?.common && <>
+        {!submitted && <DueBadge date={a.due_date} />}
+        <span className="muted small">Hạn: {formatDate(a.due_date)}</span>
+      </>}
+    </div>
+  )
 
   return (
-    <div>
-      <ListLink to={submitted ? '/student/results' : '/student'} className="small">
-        ← Quay lại
-      </ListLink>
-      <div className="card" style={{ marginTop: '0.5rem' }}>
-        <h1>{a.title}</h1>
-        <div className="row">
-          {a.is_exam && <span className="badge badge-new">Đề thi</span>}
-          <TypeBadge type={a.type} />
-          {submitted && examLabel ? <span className="badge">{examLabel}</span> : <StatusBadge status={rec.status} />}
-          {submitted && retrying && <span className="badge badge-warn">Đang làm lại lần {retryNo}</span>}
-          {!examStatus?.common && <>
-            {!submitted && <DueBadge date={a.due_date} />}
-            <span className="muted small">Hạn: {formatDate(a.due_date)}</span>
-          </>}
-        </div>
-        {a.lesson_id && <LessonLink key={a.lesson_id} lessonId={a.lesson_id} />}
-      </div>
+    <div className={doing ? undefined : 'hs-bai'}>
+      {!doing && (
+        <>
+          <div className="xem-dau">
+            <ListLink to={submitted ? '/student/results' : todoUrl()} className="lam-ve"><Icon name="left" size={18} /><span>Quay lại</span></ListLink>
+            <div className="lam-ten">
+              <h1>{a.title}</h1>
+              <div className="xem-tin">
+                {meta}
+                {a.lesson_id && <LessonLink key={a.lesson_id} lessonId={a.lesson_id} />}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {a.superseded_at && (
         <div className="alert alert-info" role="status">
@@ -440,6 +449,8 @@ export default function StudentAssignment() {
             studentId={profile.id}
             attempt={retryNo}
             retry
+            meta={meta}
+            back="/student/results"
             onCheckSubmitted={() => statusWatcher.check({ force: true })}
             onSubmitted={(row) => {
               setElsewhereNote('')
@@ -470,6 +481,8 @@ export default function StudentAssignment() {
           data={data}
           studentId={profile.id}
           attempt={(rec.attempt_no ?? 0) + 1}
+          meta={meta}
+          back={todoUrl()}
           onCheckSubmitted={() => statusWatcher.check({ force: true })}
           onSubmitted={() => {
             setElsewhereNote('')
@@ -479,12 +492,6 @@ export default function StudentAssignment() {
       )}
     </div>
   )
-}
-
-// Giữ tập câu khó đã tải khớp với nút vừa bấm, để chuyển giữa làm lại / xem kết quả không hiện trạng thái cũ
-function syncMark(marks, exerciseId, on) {
-  if (on) marks.set(exerciseId, marks.get(exerciseId) ?? '')
-  else marks.delete(exerciseId)
 }
 
 // Đang làm bài: chọn / gõ câu trả lời rồi nộp.
@@ -582,7 +589,7 @@ export function useExamClock(assignmentId, initialStarted, limitMinutes, examSta
 }
 
 // retry: làm lại bài đã nộp (không tính giờ, không ảnh, bắt đầu từ bài trống, nộp qua submit_retry)
-function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, attempt, retry = false }) {
+function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, attempt, retry = false, meta, back }) {
   // Đang làm bài: khóa chế độ ngắm vũ trụ, gấu ngồi đợi. Nộp xong (sang ReviewView) tự mở khóa
   useStudyLock()
   const { rec, assignment: a } = data
@@ -611,6 +618,9 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
   const asking = choices.length > 0
   // Đang tải ảnh / gửi bài: khóa ô để bài gửi đi đúng là bài đang hiện
   const [sending, setSending] = useState(false)
+  const narrow = useNarrow()
+  const [submitSlot, setSubmitSlot] = useState(null)
+  const [savedAt, setSavedAt] = useState(0)
   // Kiểm tra trạng thái máy chủ trước khi cho phép "Dùng ở tab này" để không mở form trống nếu bài đã nộp ở tab khác
   const takingOverRef = useRef(false)
   const [takeOverState, setTakeOverState] = useState('')
@@ -680,8 +690,21 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
   const notedCount = Object.keys(notes).length
 
   return (
-    <>
-      <AnswerProgress exercises={exercises} answers={answers} labels={labels} />
+    <div className="hs-lam">
+      <div className="lam-dau">
+        <ListLink to={back} className="lam-ve"><Icon name="left" size={18} /><span>Quay lại</span></ListLink>
+        <div className="lam-ten">
+          <h1>{a.title}</h1>
+          <small role="status">{draft.status || (savedAt ? `Đã lưu lúc ${new Date(savedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}` : 'Bài tự lưu khi em làm')}</small>
+        </div>
+        {clock.timed && clock.remaining !== null && <TimerBar remaining={clock.remaining} total={a.time_limit_minutes ? a.time_limit_minutes * 60 : null} deadline={clock.deadline}
+          essay={exercises.some((ex) => ex.kind === 'essay')} />}
+        {!isExam && !data.examStatus?.common && (a.lesson_id || a.chapter_id) && (
+          <TaiLieu assignment={a} studentId={studentId} lesson={a.lesson_id && <LessonLink key={a.lesson_id} lessonId={a.lesson_id} />} />
+        )}
+        {!narrow && <span className="lam-nop" ref={setSubmitSlot} />}
+      </div>
+      <div className="lam-meta">{meta}</div>
       {readOnly && (
         <div className="alert alert-warn" role="status">
           <Icon name="lock" /> <strong>Bài này đang mở ở tab khác.</strong> Bấm "Dùng ở tab này" nếu em muốn làm tiếp ở đây. Bài em đã làm không bị mất.{' '}
@@ -695,11 +718,9 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
           </button>
         </div>
       )}
-      {draft.status && <p className="muted small" role="status">{draft.status}</p>}
       {asking && !readOnly && (
         <DraftChoice choices={choices} exercises={exercises} labels={labels} timeUp={clock.timeUp} reopened={reopened} onPick={pick} />
       )}
-      <QuestionGrid exercises={exercises} answers={answers} labels={labels} />
       {reopened && (
         <div className="alert alert-info">
           ↻ <strong>Giáo viên đã cho bạn nộp lại bài này.</strong> Câu trả lời lần trước vẫn giữ nguyên, hãy sửa rồi bấm "Nộp bài". Ảnh lần trước không gửi lại, nếu có thì em chụp / chọn lại.
@@ -712,10 +733,7 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
           )}
         </div>
       )}
-      {clock.timed && (clock.remaining === null
-        ? <p className="muted small" role="status">Đang kiểm tra đồng hồ máy chủ. Em có thể tiếp tục làm bài.</p>
-        : <TimerBar remaining={clock.remaining} total={a.time_limit_minutes ? a.time_limit_minutes * 60 : null} deadline={clock.deadline}
-            essay={exercises.some((ex) => ex.kind === 'essay')} />)}
+      {clock.timed && clock.remaining === null && <p className="muted small" role="status">Đang kiểm tra đồng hồ máy chủ. Em có thể tiếp tục làm bài.</p>}
       {clock.verifyingDeadline ? (
         <p className="muted small" role="status">Đang kiểm tra lại hạn làm bài.</p>
       ) : clock.timeUp && (
@@ -729,9 +747,10 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
           Phần III: 0,25 điểm/câu.
         </div>
       )}
-      {isExam && exercises.length > 0 && <ExamNav groups={groups} answers={answers} />}
-      <fieldset className="card exam-fieldset" disabled={clock.timeUp || asking || sending || readOnly || lockPending}>
-        <h2>Đề bài</h2>
+      <div className="lam-luoi">
+      <div className="lam-cot">
+      <fieldset className="exam-fieldset" disabled={clock.timeUp || asking || sending || readOnly || lockPending}>
+        <legend className="sr-only">Đề bài</legend>
         {exercises.length === 0 && <p className="muted">Bài này chưa có câu hỏi.</p>}
         {groups.map((g) => (
           <Fragment key={g.part?.kind || 'all'}>
@@ -740,8 +759,7 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
               <div key={ex.id} className="question" id={`q-${ex.id}`}>
                 <div className="question-label">
                   Câu {no} {!isExam && <span className="badge">{KIND_LABEL[ex.kind]}</span>}
-                  <MarkHard exerciseId={ex.id} studentId={studentId} marked={data.marks.has(ex.id)} hasNote={!!data.marks.get(ex.id)} onChange={(on) => syncMark(data.marks, ex.id, on)} />
-                  <ReportQuestion exerciseId={ex.id} report={data.reports[ex.id]} />
+                  <CauThem data={data} exerciseId={ex.id} studentId={studentId} no={no} />
                 </div>
                 <ExerciseBody
                   ex={ex}
@@ -749,7 +767,10 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
                   name={`q-${ex.id}`}
                   photoHint={!retry}
                   value={answers[ex.id]}
-                  onChange={(v) => draft.edit({ ...answers, [ex.id]: v })}
+                  onChange={(v) => {
+                    draft.edit({ ...answers, [ex.id]: v })
+                    setSavedAt(Date.now())
+                  }}
                 />
                 <TeacherNote note={notes[ex.id]} />
               </div>
@@ -758,6 +779,7 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
         ))}
       </fieldset>
       <SubmitPanel
+        slot={submitSlot}
         assignmentId={a.id}
         studentId={studentId}
         attempt={attempt}
@@ -788,7 +810,10 @@ function AnswerView({ data, studentId, onSubmitted, onCheckSubmitted = null, att
           onSubmitted(row)
         }}
       />
-    </>
+      </div>
+      <TienDoBai groups={groups} answers={answers} narrow={narrow} slotRef={setSubmitSlot} timed={clock.timed} />
+      </div>
+    </div>
   )
 }
 
@@ -799,7 +824,7 @@ export function timeUpText(asking, grace, sending = false) {
   if (sending) return 'Trang đang gửi bài. Em đợi tới khi thấy báo "Nộp bài thành công", đừng đóng trang.'
   if (!grace) return 'Đã hết thời gian máy chủ nhận bài. Nếu chưa thấy báo "Nộp bài thành công" thì bài CHƯA được nộp; bài làm vẫn được giữ trên máy này, em báo thầy cô để được mở lại.'
   if (asking) return `Bài CHƯA được nộp. Em chọn một bản ở trên rồi bấm "Nộp bài" ngay: máy chủ chỉ nhận thêm khoảng ${grace} giây.`
-  return `Bài chỉ tính là đã nộp khi trang báo "Nộp bài thành công". Nếu chưa thấy, kiểm tra mạng rồi bấm "Nộp bài" ở cuối trang ngay: máy chủ chỉ nhận thêm khoảng ${grace} giây.`
+  return `Bài chỉ tính là đã nộp khi trang báo "Nộp bài thành công". Nếu chưa thấy, kiểm tra mạng rồi bấm "Nộp bài" ngay: máy chủ chỉ nhận thêm khoảng ${grace} giây.`
 }
 
 // Có nhiều bản nháp khác nhau: học sinh xem số câu, giờ lưu rồi chọn một bản. Chưa chọn thì không làm tiếp, không nộp.
@@ -1036,6 +1061,10 @@ function TimerBar({ remaining, total, deadline, essay }) {
   )
 }
 
+// Đề có câu máy không chấm hết (tự luận, điền khuyết) thì giờ công bố chỉ mở đáp án, điểm chờ thầy cô
+// eslint-disable-next-line react-refresh/only-export-components
+export const publishLabel = (exercises) => exercises.some((ex) => ex.kind === 'essay' || ex.kind === 'fill_blank') ? 'Đáp án' : 'Điểm'
+
 function PendingExamReceipt({ exercises, answers, publishAt, submittedAt }) {
   const count = exercises.filter((ex) => hasCurrentAnswerContent(ex, answers[ex.id]?.answer)).length
   const openTime = formatTimeVN(publishAt)
@@ -1043,7 +1072,7 @@ function PendingExamReceipt({ exercises, answers, publishAt, submittedAt }) {
     <div className="alert alert-info" role="status">
       {submittedAt && <>Đã nộp lúc {formatDateTime(submittedAt)}.{' '}</>}
       Đã ghi nhận {count}/{exercises.length} câu trả lời.{' '}
-      {openTime ? `Điểm mở lúc ${openTime}.` : 'Điểm và đáp án sẽ mở sau giờ công bố.'}
+      {openTime ? `${publishLabel(exercises)} mở lúc ${openTime}.` : 'Điểm và đáp án sẽ mở sau giờ công bố.'}
     </div>
   )
 }
@@ -1067,6 +1096,8 @@ function partsText(ex, mine, correct) {
 }
 
 // view: 0 = lần nộp chính thức, n = lần làm lại thứ n (chỉ đổi câu trả lời / số câu đúng đang hiện)
+const points = (n) => String(Math.round(n * 1000) / 1000).replace('.', ',')
+
 function ReviewView({ data, studentId, view, setView, onRetry }) {
   const { rec, assignment: a, exercises, keys, images, retries, examStatus } = data
   const isExam = !!a.is_exam
@@ -1085,65 +1116,80 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
   // Lời phê gắn với bài chính thức: xem lần làm lại thì ẩn
   const notes = attempt ? {} : data.notes
 
+  // Đề thi: điểm từng câu cộng lại khác 10 thì điểm bài là điểm quy đổi
+  const scaled = isExam && scores && Math.abs(Object.values(scores).reduce((t, s) => t + s.maxScore, 0) - 10) > 0.01
   return (
-    <>
-      {a.shuffle && <ShuffleReviewNote />}
+    <div className="hs-xem">
+      {/* Một dải kết quả: điểm, số câu đúng, ngày nộp, Làm lại, lời nhắn. Trước giờ công bố không có khung, không có số */}
+      <div className={prePublishCommon ? undefined : 'card xl-banner'}>
+        {!prePublishCommon && <h2 className="sr-only">Kết quả</h2>}
+        <div className="xl-dai">
+          {!prePublishCommon && rec.status === 'checked' && (
+            <div><span className="score">{formatScore(rec.score)}</span>{rec.score !== null && <span className="muted">/10 điểm</span>}</div>
+          )}
+          <div className="xl-tin">
+            {/* Học sinh chỉ thấy số câu đúng, không thấy điểm máy cả bài: điểm chỉ hiện khi giáo viên đã lưu chấm */}
+            {counts && !(autoTotal > 0 || scores) && <strong>Bài tự luận</strong>}
+            {counts && (autoTotal > 0 || scores) && (
+              <>
+                <strong>Đúng {counts.correct}/{scores ? exercises.length : autoTotal} câu</strong>
+                <span className="muted small">
+                  {counts.partial > 0 && `${counts.partial} câu đúng một phần, `}{scores ? 'theo điểm thầy cô cho' : 'máy chấm phần trắc nghiệm và điền khuyết'}
+                </span>
+              </>
+            )}
+            {!prePublishCommon && rec.status === 'checked' && rec.submitted_at && (
+              <span className="muted small">Đã nộp lúc {formatDateTime(rec.submitted_at)}.</span>
+            )}
+            {!prePublishCommon && rec.status === 'done' && (
+              <span className="small">
+                Đã nộp lúc {formatDateTime(rec.submitted_at)}. Giáo viên sẽ chấm và nhận xét sau. Đáp án đã hiện bên dưới để bạn tự kiểm tra.
+              </span>
+            )}
+            {a.time_limit_minutes && minutesUsed(rec.started_at, rec.submitted_at) !== null && (
+              <span className="muted small">
+                <Icon name="clock" /> Thời gian làm bài: {Math.min(minutesUsed(rec.started_at, rec.submitted_at), a.time_limit_minutes)}/{a.time_limit_minutes} phút
+              </span>
+            )}
+          </div>
+          {!prePublishCommon && (MAX_RETRIES - data.retryNo + 1 > 0 ? (
+            <button type="button" className="btn btn-small xl-lai" onClick={onRetry}>
+              <Icon name="refresh" />
+              Làm lại bài (còn {MAX_RETRIES - data.retryNo + 1}/{MAX_RETRIES} lần)
+            </button>
+          ) : (
+            <p className="muted small">Bạn đã làm lại đủ {MAX_RETRIES} lần. Muốn luyện thêm, ôn câu sai / câu khó ở trang Ôn tập.</p>
+          ))}
+        </div>
+        {attempt && (
+          <p className="alert alert-info">
+            Đang xem <strong>lần làm lại {attempt.attempt_no}</strong> (nộp lúc {formatDateTime(attempt.submitted_at)}). Điểm chính thức vẫn là lần nộp đầu.
+          </p>
+        )}
+        {counts && !scores && autoTotal > 0 && <p className="muted small">Ý điền khuyết viết khác đáp án nhưng vẫn đúng nghĩa sẽ được giáo viên xem lại.</p>}
+        {!prePublishCommon && rec.status === 'checked' && (
+          <>
+            {scaled && <p className="muted small">Điểm bài quy về thang 10.</p>}
+            {!attempt && !scores && <p className="muted small">Bài này chưa có điểm từng câu.</p>}
+            {rec.feedback && (
+              <div className="xl-nhan">
+                <div className="box-label">Nhận xét của giáo viên</div>
+                <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{rec.feedback}</p>
+              </div>
+            )}
+          </>
+        )}
+        {a.shuffle && <ShuffleReviewNote />}
+      </div>
+
+      <div className="xl-luoi">
+      <div className="xl-ben">
       {prePublishCommon
         ? <PendingExamReceipt exercises={exercises} answers={answers} publishAt={examStatus.answers_publish_at} submittedAt={rec.submitted_at ?? examStatus.submitted_at} />
-        : <ResultProgress exercises={exercises} answers={answers} results={results} scored={!!scores} reviewLabel={reviewLabel} labels={questionLabels(exercises, isExam)} notes={notes} />}
-      {!prePublishCommon && examStatus?.common && rec.status === 'checked' && rec.submitted_at && (
-        <p className="muted small">Đã nộp lúc {formatDateTime(rec.submitted_at)}.</p>
-      )}
-      {!prePublishCommon && rec.status === 'checked' && (
-        <div className="card">
-          <h2>Kết quả</h2>
-          <div className="row">
-            <span className="muted">Điểm:</span>
-            <span className="score">{formatScore(rec.score)}</span>
-          </div>
-          {rec.feedback && (
-            <div style={{ marginTop: '0.5rem' }}>
-              <div className="box-label">Nhận xét của giáo viên</div>
-              <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{rec.feedback}</p>
-            </div>
-          )}
-        </div>
-      )}
-      {!prePublishCommon && rec.status === 'done' && (
-        <div className="alert alert-ok">
-          ✅ Đã nộp lúc {formatDateTime(rec.submitted_at)}.{' '}
-          Giáo viên sẽ chấm và nhận xét sau. Đáp án đã hiện bên dưới để bạn tự kiểm tra.
-        </div>
-      )}
-      {a.time_limit_minutes && minutesUsed(rec.started_at, rec.submitted_at) !== null && (
-        <p className="muted small">
-          <Icon name="clock" /> Thời gian làm bài: {Math.min(minutesUsed(rec.started_at, rec.submitted_at), a.time_limit_minutes)}/{a.time_limit_minutes} phút
-        </p>
-      )}
-      {!prePublishCommon && <RetryCard data={data} view={attempt ? view : 0} setView={setView} onRetry={onRetry} />}
-      {attempt && (
-        <div className="alert alert-info">
-          Đang xem <strong>lần làm lại {attempt.attempt_no}</strong> (nộp lúc {formatDateTime(attempt.submitted_at)}). Điểm chính thức vẫn là lần nộp đầu.
-        </div>
-      )}
-      {/* Học sinh chỉ thấy số câu đúng, không thấy điểm máy cả bài: điểm chỉ hiện khi giáo viên đã lưu chấm */}
-      {counts && (autoTotal > 0 || scores) && (
-        <div className="card auto-score">
-          <span className="auto-score-num">
-            {counts.correct}/{scores ? exercises.length : autoTotal}
-          </span>
-          <span>
-            câu đúng{counts.partial > 0 && `, ${counts.partial} câu đúng một phần`}, {scores ? 'theo điểm thầy cô cho' : 'máy chấm phần trắc nghiệm và điền khuyết'}
-          </span>
-          {!scores && (
-            <span className="muted small" style={{ flexBasis: '100%' }}>
-              Ý điền khuyết viết khác đáp án nhưng vẫn đúng nghĩa sẽ được giáo viên xem lại.
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="card">
+        : <ResultProgress exercises={exercises} answers={answers} results={results} listOnly scored={!!scores} reviewLabel={reviewLabel} labels={questionLabels(exercises, isExam)} notes={notes} />}
+      {!prePublishCommon && retries.length > 0 && <RetryCard data={data} view={attempt ? view : 0} setView={setView} />}
+      </div>
+      <div className="xl-cot">
         <h2>{prePublishCommon ? 'Đề bài và bài làm' : 'Đề bài và đáp án'}</h2>
         {groups.map((g) => (
           <Fragment key={g.part?.kind || 'all'}>
@@ -1155,16 +1201,17 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
               const [text, tone] = RESULT_BADGE[result] ?? [reviewLabel, 'badge-muted']
               const parts = result && !['correct', 'blank'].includes(result) ? partsText(ex, mine, k?.correct) : ''
               const machine = scores && resultOf(ex, null)
+              const given = scores?.[ex.id]
               return (
                 <div key={ex.id} className="question" id={`q-${ex.id}`}>
                   <div className="question-label">
                     Câu {no} {!isExam && <span className="badge">{KIND_LABEL[ex.kind]}</span>}
                     {result && <span className={`badge ${tone}`}>{text}{parts && ` · ${parts}`}</span>}
-                    <MarkHard exerciseId={ex.id} studentId={studentId} marked={data.marks.has(ex.id)} hasNote={!!data.marks.get(ex.id)} onChange={(on) => syncMark(data.marks, ex.id, on)} />
-                    <ReportQuestion exerciseId={ex.id} report={data.reports[ex.id]} />
+                    {given && <span className="cau-diem">{given.maxScore ? `${points(given.score)}/${points(given.maxScore)} điểm` : 'Không tính điểm'}</span>}
+                    <CauThem data={data} exerciseId={ex.id} studentId={studentId} no={no} />
                   </div>
                   {machine && machine !== 'review' && machine !== result && <p className="muted small">Kết quả câu này theo điểm thầy cô cho, khác với máy chấm.</p>}
-                  <ExerciseBody ex={ex} mode="review" name={`r-${ex.id}`} value={mine?.answer} correct={k?.correct ?? null} awaitingResults={prePublishCommon} />
+                  <ExerciseBody ex={ex} mode="review" name={`r-${ex.id}`} value={mine?.answer} correct={k?.correct ?? null} awaitingResults={prePublishCommon} credited={given?.score > 0} />
                   {ex.kind === 'essay' && k?.answer_md && (
                     <div className="answer-box">
                       <div className="box-label">Đáp án</div>
@@ -1172,10 +1219,10 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
                     </div>
                   )}
                   {k?.method_md && (
-                    <div className="method-box">
-                      <div className="box-label">Phương pháp giải</div>
+                    <details className="method-box" open={result !== 'correct'}>
+                      <summary className="box-label">Phương pháp giải</summary>
                       <Markdown>{k.method_md}</Markdown>
-                    </div>
+                    </details>
                   )}
                   {!prePublishCommon && !k && <p className="muted small">Giáo viên chưa nhập đáp án cho câu này.</p>}
                   <TeacherNote note={notes[ex.id]} />
@@ -1185,6 +1232,7 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
           </Fragment>
         ))}
       </div>
+      </div>
 
       {!attempt && images === null && <div className="alert alert-warn" role="status">Chưa tải được ảnh bạn đã nộp. Tải lại trang để xem.</div>}
       {!attempt && images?.length > 0 && (
@@ -1193,7 +1241,7 @@ function ReviewView({ data, studentId, view, setView, onRetry }) {
           <ImageGallery images={images} />
         </div>
       )}
-    </>
+    </div>
   )
 }
 
@@ -1208,14 +1256,9 @@ function TeacherNote({ note }) {
   )
 }
 
-// Lần nộp chính thức (nổi bật) + các lần làm lại (nhỏ, nhạt); bấm để xem lại từng lần. Nút làm lại tối đa 3 lần.
-function RetryCard({ data, view, setView, onRetry }) {
-  const { rec, exercises, retries } = data
-  const left = MAX_RETRIES - data.retryNo + 1
-  const auto = autoSummary(exercises, data.answers)
-  let official
-  if (rec.status === 'checked' && rec.score !== null) official = `${formatScore(rec.score)} điểm`
-  else official = auto.autoTotal ? `${auto.correct}/${auto.autoTotal} câu đúng` : 'chờ giáo viên chấm'
+// Lần nộp chính thức (nổi bật) + các lần làm lại (nhỏ, nhạt); bấm để xem lại từng lần. Nút làm lại nằm ở dải kết quả.
+function RetryCard({ data, view, setView }) {
+  const { rec, retries } = data
   return (
     <div className="card">
       <div className="row row-between">
@@ -1224,7 +1267,7 @@ function RetryCard({ data, view, setView, onRetry }) {
       </div>
       <div className="retry-tabs">
         <button type="button" className={view === 0 ? 'chip active retry-official' : 'chip retry-official'} onClick={() => setView(0)}>
-          Chính thức<span className="score-inline">{official}</span>
+          Chính thức{rec.status === 'checked' && rec.score !== null && <span className="score-inline">{formatScore(rec.score)} điểm</span>}
         </button>
         {retries.map((r) => (
           <button
@@ -1238,16 +1281,6 @@ function RetryCard({ data, view, setView, onRetry }) {
           </button>
         ))}
       </div>
-      {left > 0 ? (
-        <button type="button" className="btn btn-small" onClick={onRetry}>
-          <Icon name="refresh" />
-          Làm lại bài (còn {left}/{MAX_RETRIES} lần)
-        </button>
-      ) : (
-        <p className="muted small" style={{ margin: 0 }}>
-          Bạn đã làm lại đủ {MAX_RETRIES} lần. Muốn luyện thêm, ôn câu sai / câu khó ở trang Ôn tập.
-        </p>
-      )}
     </div>
   )
 }

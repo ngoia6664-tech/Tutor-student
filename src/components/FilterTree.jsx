@@ -52,7 +52,8 @@ export function selectionLabel(sel, chapterById, noneLabel) {
     .join(' › ')
 }
 
-function makeUrl(pathname, { lop, mon, kh, cd, ch }) {
+/** @param {string} pathname @param {{ lop?: string, mon?: string, kh?: string, cd?: string, ch?: string }} sel */
+export function makeUrl(pathname, { lop, mon, kh, cd, ch }) {
   const p = new URLSearchParams()
   if (lop !== undefined) p.set('lop', lop)
   if (mon !== undefined) p.set('mon', mon)

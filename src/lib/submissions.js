@@ -53,7 +53,7 @@ export async function submitForAttempt(rpc, assignmentId, studentId, answers, at
       throw new Error('Chưa xác nhận được bài đã nộp. Bài làm vẫn ở đây. Kiểm tra kết nối rồi thử lại.')
     }
     if (!receipt) {
-      if (hiddenRecipient && !images) {
+      if (hiddenRecipient) {
         const status = await myExamStatus(assignmentId).catch(() => null)
         if (status?.common && status.submitted_at && ['submitted', 'blank_submitted'].includes(status.state)) {
           // Có thể vừa tới giờ công bố sau khi đọc dòng bị ẩn. Máy chủ đối chiếu lượt, đáp án và thư mục dưới khóa.

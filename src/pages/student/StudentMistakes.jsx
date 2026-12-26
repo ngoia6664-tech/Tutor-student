@@ -4,23 +4,25 @@ import { Link } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
 import { useRemembered } from '../../lib/navMemory.js'
-import { fetchStudentChapters } from '../../lib/chapters.js'
+import { fetchStudentChapters, subjectLabel } from '../../lib/chapters.js'
 import { gradeLocal, readMastered, writeMastered } from '../../lib/practice.js'
 import { myHeldRecipients } from '../../lib/examApi.js'
 import { celebrate, mascotSay } from '../../lib/celebrate.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
-import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
 import Markdown from '../../components/Markdown.jsx'
 import ExerciseBody, { isAnswered, KIND_LABEL } from '../../components/ExerciseBody.jsx'
-import FilterTree, { matchItem, selectionLabel, useTreeSelection } from '../../components/FilterTree.jsx'
+import { makeUrl, matchItem, selectionLabel, useTreeSelection } from '../../components/FilterTree.jsx'
+import StudyTree from '../../components/StudyTree.jsx'
+import SubjectMark from '../../components/SubjectMark.jsx'
+import { DailyDialog } from '../../components/StreakFlame.jsx'
 import MarkHard from '../../components/MarkHard.jsx'
 import HardNote from '../../components/HardNote.jsx'
 import Icon from '../../components/Icon.jsx'
-import MistakesPanel from '../../components/MistakesPanel.jsx'
-import { TeacherBadge } from '../../components/Badges.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
-import { useTeacherNames } from '../../lib/teacherNames.js'
+import { teacherLabel, useTeacherNames } from '../../lib/teacherNames.js'
+import { findStudyChapter, useStudyChapterId } from '../../lib/studyNow.js'
+import { usePandaShop } from '../../contexts/PandaShopContext.jsx'
 
 const EXERCISE_FIELDS = 'id, sort_order, kind, question_md, options, assignment:assignments(id, title, chapter_id, chapter:chapters(title))'
 
@@ -129,141 +131,149 @@ export default function StudentMistakes() {
 
   const wrongLeft = wrongAll.filter((r) => !mastered.has(r.exercise_id)).length
 
+  // Số câu theo chủ đề cho cây: tab Câu sai chỉ đếm câu chưa ôn đúng; chủ đề không có câu nào thì ẩn
+  const perChapter = new Map()
+  let none = 0
+  for (const r of all) {
+    const n = hardTab || !mastered.has(r.exercise_id) ? 1 : 0
+    if (chapterById.has(r.chapter_id)) perChapter.set(r.chapter_id, (perChapter.get(r.chapter_id) || 0) + n)
+    else none += n
+  }
+  const first = hardTab || where ? [] : chapters.filter((c, i) => perChapter.get(c.id) && chapters.findIndex((x) => x.id === c.id) === i)
+    .sort((a, b) => perChapter.get(b.id) - perChapter.get(a.id)).slice(0, 3)
+  const now = findStudyChapter(chapters, useStudyChapterId())
+
   return (
-    <div className="library">
-      {data && (
-        <MistakesPanel
-          wrong={wrongAll.filter((r) => !mastered.has(r.exercise_id))}
-          chapterById={chapterById}
-          hardCount={hardAll.length}
-          onShowHard={() => setTab('hard')}
-          onShowWrong={() => setTab('wrong')}
-        />
-      )}
-      <FilterTree
-        title="Ôn tập"
-        icon="refresh"
-        chapters={chapters}
-        items={all}
-        countIf={hardTab ? undefined : (r) => !mastered.has(r.exercise_id)}
-        hideEmpty
-        noneLabel="Bài khác"
-        storageKey="mistakes-tree-open"
-      />
-      <section className="library-main library-panel">
-        <div className="page-head">
-          <div>
-            <h1>
-              <span className="title-icon"><Icon name="refresh" /></span>Ôn tập
-            </h1>
-            {where && <p className="muted small page-sub">{where}</p>}
-          </div>
-        </div>
-
-        <div className="row" style={{ gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <div className="chips" role="tablist" style={{ margin: 0 }}>
-            <button type="button" role="tab" aria-selected={!hardTab} className={hardTab ? 'chip' : 'chip active'} onClick={() => setTab('wrong')}>
-              Câu sai{data ? ` (${wrongLeft})` : ''}
-            </button>
-            <button type="button" role="tab" aria-selected={hardTab} className={hardTab ? 'chip active' : 'chip'} onClick={() => setTab('hard')}>
-              ⭐ Câu khó{data ? ` (${hardAll.length})` : ''}
-            </button>
-          </div>
-          {names.size > 1 && (
-            <CustomSelect
-              value={teacher}
-              onChange={setTeacher}
-              options={[
-                { value: 'all', label: 'Mọi giáo viên', icon: 'users' },
-                ...[...names].map(([id, name]) => ({ value: id, label: `GV ${name}`, icon: 'users' })),
-              ]}
-              icon="users"
-              ariaLabel="Lọc câu hỏi theo giáo viên giao bài"
-            />
-          )}
-        </div>
-
-        {loading && <Loading />}
-        <ErrorBox message={error} onRetry={reload} />
-
-        {!loading && !error && (
-          <>
-            {hardTab ? (
-              <p className="muted small">
-                Các câu bạn đánh dấu "Câu khó" khi làm bài. Làm lại bao nhiêu lần cũng được, không tính điểm; bấm "Bỏ đánh dấu" khi đã chắc chắn.
-              </p>
-            ) : (
-              <p className="muted small">
-                Các câu bạn làm sai trong bài đã nộp. Làm lại để luyện, không tính điểm.
-                {doneCount > 0 && (
-                  <>
-                    {' '}Đã ôn đúng {doneCount}/{inSel.length} câu.{' '}
-                    <label className="row" style={{ display: 'inline-flex', gap: '0.35rem' }}>
-                      <input type="checkbox" checked={showMastered} onChange={(e) => setShowMastered(e.target.checked)} />
-                      Hiện cả câu đã ôn đúng
-                    </label>
-                  </>
-                )}
-              </p>
+    <div className="hs-trang hs-hoc">
+      <h1 className="sr-only">Ôn tập</h1>
+      <div className="hs-hoc-luoi">
+        <StudyTree chapters={chapters.filter((c) => perChapter.has(c.id))} all={chapters} counts={perChapter} none={none} now={now} sel={sel} pending={!data}
+          url={(s) => makeUrl('/student/mistakes', s)} result={`Xem ${rows.length} câu`} />
+        <section className="hs-hoc-chinh">
+          <DailyCard />
+          <div className="hs-loc-hang">
+            <div className="hs-loc" role="tablist" aria-label="Loại câu ôn tập">
+              {[['wrong', 'Câu sai', wrongLeft], ['hard', 'Câu khó', hardAll.length]].map(([key, label, n]) => (
+                <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-on' : ''} onClick={() => setTab(key)}>
+                  {label} ({data ? n : '–'})
+                </button>
+              ))}
+              {where && <Link to="/student/mistakes" className="hs-bo-loc"><Icon name="close" size={14} /> Bỏ lọc</Link>}
+            </div>
+            {names.size > 1 && (
+              <CustomSelect
+                value={teacher}
+                onChange={setTeacher}
+                options={[{ value: 'all', label: 'Mọi thầy cô' }, ...[...names].map(([id, name]) => ({ value: id, label: name }))]}
+                ariaLabel="Lọc câu hỏi theo thầy cô giao bài"
+              />
             )}
+          </div>
 
-            {rows.length === 0 && (
-              <div className="empty">
+          {loading && <div className="hs-the hs-cho" aria-busy="true" role="status" aria-label="Đang tải" />}
+          <ErrorBox message={error} onRetry={reload} />
+
+          {!loading && !error && (
+            <>
+              {first.length > 0 && (
+                <nav className="hs-on-truoc" aria-label="Nên ôn trước">
+                  <span>Nên ôn trước</span>
+                  {first.map((c) => <Link key={c.id} to={`/student/mistakes?ch=${c.id}`}>{c.title}<em>{perChapter.get(c.id)} câu</em></Link>)}
+                </nav>
+              )}
+              <p className="hs-ghi">
                 {hardTab
-                  ? where
-                    ? 'Mục này chưa có câu khó nào.'
-                    : 'Chưa có câu khó nào. Khi làm bài, bấm ☆ "Câu khó" ở câu muốn làm lại sau.'
-                  : inSel.length === 0
-                    ? where ? 'Mục này không có câu sai nào.' : 'Bạn chưa có câu sai nào. Tuyệt vời!'
-                    : 'Bạn đã ôn đúng hết các câu sai ở mục này.'}
-              </div>
-            )}
+                  ? 'Các câu em đánh dấu "Câu khó" khi làm bài. Làm lại bao nhiêu lần cũng được, không tính điểm; bấm "Bỏ đánh dấu" khi đã chắc chắn.'
+                  : 'Các câu em làm sai trong bài đã nộp. Làm lại để luyện, không tính điểm.'}
+              </p>
+              {doneCount > 0 && (
+                <label className="hs-tich">
+                  <input type="checkbox" checked={showMastered} onChange={(e) => setShowMastered(e.target.checked)} />
+                  Hiện cả câu đã ôn đúng ({doneCount}/{inSel.length} câu)
+                </label>
+              )}
 
-            {groups.map((g) => (
-              <div key={g.assignment.id} className="card">
-                <div className="row row-between" style={{ alignItems: 'baseline', marginBottom: '0.35rem' }}>
-                  <h2 style={{ margin: 0 }}>{g.assignment.title}</h2>
-                  <Link to={`/student/assignments/${g.assignment.id}`} className="btn btn-ghost btn-small">
-                    <Icon name="open" /> Bài gốc
-                  </Link>
+              {rows.length === 0 && (
+                <div className="hs-the hs-trong">
+                  {hardTab
+                    ? where
+                      ? 'Mục này chưa có câu khó nào.'
+                      : 'Chưa có câu khó nào. Khi làm bài, bấm "Câu khó" ở câu muốn làm lại sau.'
+                    : inSel.length === 0
+                      ? where ? 'Mục này không có câu sai nào.' : 'Em chưa có câu sai nào. Tuyệt vời!'
+                      : 'Em đã ôn đúng hết các câu sai ở mục này.'}
                 </div>
-                <div className="row" style={{ gap: '0.4rem', marginBottom: '0.6rem', flexWrap: 'wrap' }}>
-                  {g.assignment.chapter && <span className="badge badge-primary">{g.assignment.chapter.title}</span>}
-                  <TeacherBadge ids={g.assigned_by} names={names} />
-                </div>
-                {g.items.map((r) => (
-                  <PracticeQuestion
-                    key={`${tab}-${r.exercise_id}`}
-                    item={r}
-                    mastered={!hardTab && mastered.has(r.exercise_id)}
-                    onCorrect={hardTab ? undefined : () => markMastered(r.exercise_id)}
-                    mark={
-                      <MarkHard
-                        key={String(isMarked(r.exercise_id))}
-                        exerciseId={r.exercise_id}
-                        studentId={profile.id}
-                        marked={isMarked(r.exercise_id)}
-                        hasNote={!!noteOf(r.exercise_id)}
-                        onChange={(on) => setMarked(r.exercise_id, on)}
+              )}
+
+              {groups.map((g) => {
+                const c = chapterById.get(g.assignment.chapter_id)
+                const gv = names.size > 1 && teacherLabel(g.assigned_by, names)
+                return (
+                  <section key={g.assignment.id} className="hs-the hs-on">
+                    <header>
+                      <SubjectMark subject={c?.subject} />
+                      <span className="hs-giua">
+                        <h2>{g.assignment.title}</h2>
+                        <small>{[c && subjectLabel(c.subject), g.assignment.chapter?.title, gv].filter(Boolean).join(' · ')}</small>
+                      </span>
+                      <Link to={`/student/assignments/${g.assignment.id}`} className="btn btn-small" aria-label={`Bài gốc: ${g.assignment.title}`}>Bài gốc</Link>
+                    </header>
+                    {g.items.map((r) => (
+                      <PracticeQuestion
+                        key={`${tab}-${r.exercise_id}`}
+                        item={r}
+                        mastered={!hardTab && mastered.has(r.exercise_id)}
+                        onCorrect={hardTab ? undefined : () => markMastered(r.exercise_id)}
+                        mark={
+                          <MarkHard
+                            key={String(isMarked(r.exercise_id))}
+                            exerciseId={r.exercise_id}
+                            studentId={profile.id}
+                            marked={isMarked(r.exercise_id)}
+                            hasNote={!!noteOf(r.exercise_id)}
+                            onChange={(on) => setMarked(r.exercise_id, on)}
+                          />
+                        }
+                        note={
+                          hardTab && (
+                            <HardNote
+                              exerciseId={r.exercise_id}
+                              studentId={profile.id}
+                              note={noteOf(r.exercise_id)}
+                              onSaved={(text) => setNotes((prev) => ({ ...prev, [r.exercise_id]: text }))}
+                            />
+                          )
+                        }
                       />
-                    }
-                    note={
-                      hardTab && (
-                        <HardNote
-                          exerciseId={r.exercise_id}
-                          studentId={profile.id}
-                          note={noteOf(r.exercise_id)}
-                          onSaved={(text) => setNotes((prev) => ({ ...prev, [r.exercise_id]: text }))}
-                        />
-                      )
-                    }
-                  />
-                ))}
-              </div>
-            ))}
-          </>
-        )}
-      </section>
+                    ))}
+                  </section>
+                )
+              })}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+// Thẻ "Ôn mỗi ngày": mở đúng bảng Ôn tập của ngọn lửa chuỗi
+function DailyCard() {
+  const shop = usePandaShop()?.data
+  const [open, setOpen] = useState(false)
+  if (!shop?.streak) return null
+  const { done_today: done } = shop.streak
+  return (
+    <div className="hs-the hs-on-ngay">
+      <span className="hs-giua">
+        <h2>Ôn mỗi ngày</h2>
+        <small>
+          {done ? 'Hôm nay em đã ôn và giữ được chuỗi.' : shop.dailyAvailable ? 'Ôn xong là giữ được chuỗi hôm nay.' : 'Hôm nay chưa có câu để ôn.'}
+          {shop.shields > 0 && ` Em có ${shop.shields} khiên: lỡ quên một ngày, khiên tự giữ chuỗi.`}
+        </small>
+      </span>
+      {!done && shop.dailyAvailable && <button type="button" className="hs-vang" onClick={() => setOpen(true)}>Ôn ngay</button>}
+      {open && <DailyDialog onClose={() => setOpen(false)} />}
     </div>
   )
 }

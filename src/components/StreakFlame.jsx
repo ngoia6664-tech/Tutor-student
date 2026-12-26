@@ -11,7 +11,7 @@ import Icon from './Icon.jsx'
 const DailyReview = lazy(() => import('./DailyReview.jsx'))
 
 // Màu lửa theo mốc chuỗi (cùng các mốc thưởng chuỗi ở máy chủ): càng dài lửa càng "hiếm"
-const TIERS = [
+export const TIERS = [
   { min: 730, id: 'rainbow', name: 'Lửa cầu vồng' },
   { min: 365, id: 'gold', name: 'Lửa vàng kim' },
   { min: 200, id: 'cyan', name: 'Lửa ngọc' },
@@ -21,10 +21,10 @@ const TIERS = [
   { min: 7, id: 'red', name: 'Lửa đỏ' },
   { min: 1, id: 'orange', name: 'Lửa cam' },
 ]
-const NEXT = [...TIERS].reverse()
+export const NEXT = [...TIERS].reverse()
 
-// Ngọn lửa chuỗi 🔥 nằm trên thanh trên cùng, cạnh chuông (chỉ học sinh; Layout.jsx). Chưa làm hôm nay:
-// lửa leo lét; chuỗi 0: lửa tắt. Bên cạnh là nút icon mở Ôn tập mỗi ngày (ẩn khi đã xong / không có câu).
+// Ngọn lửa chuỗi 🔥 nằm trên thanh trên cùng, cạnh chuông (chỉ học sinh; StudentNav.jsx). Chưa làm hôm nay:
+// lửa leo lét; chuỗi 0: lửa tắt. Còn câu Ôn tập hôm nay thì bấm vào là mở bảng Ôn tập.
 // Ẩn cả cụm khi đang làm bài (thanh tiến độ dính đầu trang) và trong cửa hàng (đã có bảng Xu/Sao/chuỗi ở góc phải).
 export default function StreakFlame() {
   const { data, loading, error } = usePandaShop() || {}
@@ -48,21 +48,14 @@ export default function StreakFlame() {
     .filter(Boolean)
     .join('\n')
 
+  const cls = `streak-flame tier-${tier?.id || 'out'}${done_today ? ' is-lit' : ''}`
+  const inner = <><FlameSvg /><b>{current}<span> ngày</span></b></>
   return (
     <div className="streak-flame-wrap">
-      <span
-        className={`streak-flame tier-${tier?.id || 'out'}${done_today ? ' is-lit' : ''}`}
-        title={title}
-        aria-label={`Chuỗi ${current} ngày${done_today ? ', hôm nay đã giữ' : ''}`}
-        role="img"
-      >
-        <FlameSvg />
-        <b>{current}</b>
-      </span>
-      {canReview && (
-        <button type="button" className="streak-review-btn" onClick={() => setOpen(true)} title="Làm Ôn tập để giữ chuỗi" aria-label="Làm Ôn tập để giữ chuỗi">
-          <Icon name="todo" size={20} />
-        </button>
+      {canReview ? (
+        <button type="button" className={cls} title={title} aria-label={`Chuỗi ${current} ngày, làm Ôn tập để giữ chuỗi`} onClick={() => setOpen(true)}>{inner}</button>
+      ) : (
+        <span className={cls} title={title} aria-label={`Chuỗi ${current} ngày${done_today ? ', hôm nay đã giữ' : ''}`} role="img">{inner}</span>
       )}
       {dialog}
     </div>
@@ -79,7 +72,7 @@ function FlameSvg() {
   )
 }
 
-// Bảng nổi (giống bảng Cài đặt): không đổi trang. Dùng cả ở cột phải học sinh (StudentTodayPanel)
+// Bảng nổi (giống bảng Cài đặt): không đổi trang. Dùng cả ở Trang chủ học sinh (StudentToday)
 export function DailyDialog({ onClose }) {
   const panel = useFocusTrap(onClose)
 

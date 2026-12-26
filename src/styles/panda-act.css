@@ -32,6 +32,15 @@
   translate: calc(var(--act-r, 0) * var(--size) * -1) calc(var(--act-b, 0) * var(--size) * -1);
 }
 
+/* Cú chạm luôn nhận ở nút: đổi tư thế thay cả hình svg, chạm trúng svg thì mất sự kiện thả tay */
+.mascot-body > svg {
+  pointer-events: none;
+}
+/* Đang leo / đi / lăn mà bị giữ: đứng khựng lại, không trượt khỏi chuột làm hủy giữ */
+.mascot:has(.is-holding):is(.is-walk, .is-climb, .is-roll, .is-dizzy) * {
+  animation-play-state: paused !important;
+}
+
 /* Đang giữ (chưa đủ HOLD_MS ở PandaAct.jsx): gấu nhún xuống "nạp" + sáng dần, thả sớm thì bật lại */
 .mascot-body > svg.pd-front,
 .showcase-figure .opanda {

@@ -16,7 +16,7 @@
   .coin-star-hud .coin-star-unit { display: none; }
 }
 
-/* ----- Ngọn lửa chuỗi (StreakFlame): nằm trong thanh trên cùng, cạnh chuông (Layout.jsx) -----
+/* ----- Ngọn lửa chuỗi (StreakFlame): nằm trong thanh trên cùng, cạnh chuông (StudentNav.jsx) -----
    Màu theo mốc: --f1 viền ngoài, --f2 giữa, --f3 lõi. Chỉ animate transform/opacity (nhẹ máy). */
 .streak-flame-wrap {
   display: inline-flex;
@@ -87,29 +87,8 @@
 .streak-flame.tier-out { --f1: #9ca3af; --f2: #d1d5db; --f3: #f3f4f6; }
 .streak-flame.tier-out path { animation: none; }
 
-/* Nút icon ngay dưới ngọn lửa: mở Ôn tập giữ chuỗi */
-.streak-review-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 50%;
-  border: 2px solid var(--warn);
-  background: var(--surface-solid);
-  color: var(--warn);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  animation: review-bob 2.4s ease-in-out infinite;
-}
-.streak-review-btn:hover { color: var(--text); border-color: var(--primary); }
-.streak-review-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@keyframes review-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .streak-flame path, .streak-review-btn { animation: none; }
+  .streak-flame path { animation: none; }
 }
 
 /* ----- Ôn tập mỗi ngày (bảng nổi) ----- */

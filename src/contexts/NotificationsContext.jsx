@@ -262,10 +262,12 @@ export function NotificationsProvider({ children }) {
 
   // Số cạnh tab menu học sinh: tab đang mở thì các thông báo của nó là đã xem
   const studentId = enabled && !isTutor ? profile.id : null
-  const tabNew = useMemo(() => (studentId ? tabCounts(studentId, items, pathname) : EMPTY.tabNew), [studentId, items, pathname])
+  // studentTabs.js còn gọi Bài cần làm là '/student'; trang đó giờ ở /student/todo, '/student' là Trang chủ (không có số)
+  const tab = pathname === '/student/todo' ? '/student' : pathname === '/student' ? '' : pathname
+  const tabNew = useMemo(() => (studentId ? tabCounts(studentId, items, tab) : EMPTY.tabNew), [studentId, items, tab])
   useEffect(() => {
-    if (studentId) markTabSeen(studentId, items, pathname)
-  }, [studentId, items, pathname])
+    if (studentId) markTabSeen(studentId, items, tab)
+  }, [studentId, items, tab])
 
   const value = useMemo(() => {
     const base = seenAt || windowStart()

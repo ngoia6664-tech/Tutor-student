@@ -36,16 +36,14 @@ const ScienceLab = lazy(() => import('./science-lab/ScienceLab.jsx'))
 const SettingsPanel = lazy(() => import('./SettingsPanel.jsx'))
 // Gấu trúc (hình vẽ nặng): tải sau khi trang đã hiện; tắt linh vật trong Cài đặt thì không tải
 const Mascot = lazy(() => import('./Mascot.jsx'))
-import { NotificationsProvider, useNotifications } from '../contexts/NotificationsContext.jsx'
+import { NotificationsProvider } from '../contexts/NotificationsContext.jsx'
 import { countOpenReports, REPORTS_CHANGED } from '../lib/reports.js'
 import { countUnseenFeedback, FEEDBACK_CHANGED } from '../lib/feedback.js'
-import FeedbackButton from './FeedbackButton.jsx'
 import DialogHost from './DialogHost.jsx'
 import ScrollJump from './ScrollJump.jsx'
 import { askConfirm } from '../lib/dialog.js'
 import { PandaShopProvider } from '../contexts/PandaShopContext.jsx'
 import PandaDock from './PandaDock.jsx'
-import StreakFlame from './StreakFlame.jsx'
 import ScrollMemory from './ScrollMemory.jsx'
 import { RESTORE } from './ListLink.jsx'
 import { listUrl, rememberList } from '../lib/navMemory.js'
@@ -54,13 +52,14 @@ import { isFocusPage } from '../lib/focusPage.js'
 import { readGoogleReturn } from '../lib/googleAuth.js'
 import TutorTodoPanel from './TutorTodoPanel.jsx'
 import TutorRecentPanel from './TutorRecentPanel.jsx'
-import StudentTodayPanel from './StudentTodayPanel.jsx'
+import WinterScene, { isWinter, useSeasonOn } from './SeasonScene.jsx'
+import { rememberStudy, StudentDock, StudentHeader, StudentScene, StudySubNav } from './StudentNav.jsx'
 
 // Tham số URL của Kính thiên văn (địa điểm đang xem)
 const PLACE_PARAM = 'vu-tru'
 
-// Khung điều hướng (styles/shell.css): giáo viên màn rộng = thanh bên ghim (☰ thu gọn thành dải icon), màn hẹp = ngăn kéo;
-// học sinh điện thoại = thanh tab dưới + ngăn kéo cho các nút phụ, máy rộng = menu ngang như cũ
+// Khung điều hướng: giáo viên, admin (styles/shell.css) màn rộng = thanh bên ghim (☰ thu gọn thành dải icon), màn hẹp = ngăn kéo;
+// học sinh (StudentNav.jsx, styles/student.css) = thanh trên, dưới 1024px thêm thanh đáy bốn mục
 const SIDE_DOCKED = '(min-width: 1024px)'
 const WIDE_CTX = '(min-width: 1360px)'
 const PHONE = '(max-width: 640px)'
@@ -122,20 +121,15 @@ const NAV = {
     { to: '/teacher/import', label: 'Nhập bài', icon: 'import', group: 'Kho chung' },
     { to: '/teacher/feedback', label: 'Góp ý', icon: 'chat', badge: 'feedback', group: 'Kho chung', more: true },
   ],
-  student: [
-    { to: '/student', label: 'Bài cần làm', icon: 'todo', end: true, badge: 'notices' },
-    { to: '/student/results', label: 'Kết quả', icon: 'results', badge: 'notices' },
-    { to: '/student/mistakes', label: 'Ôn tập', icon: 'refresh' },
-    { to: '/student/library', label: 'Thư viện', icon: 'library' },
-  ],
 }
 
 export default function Layout() {
   const { profile, signOut } = useAuth()
-  const items = NAV[profile.role === 'student' ? 'student' : profile.role === 'admin' ? 'admin' : 'tutor']
+  const items = NAV[profile.role === 'admin' ? 'admin' : 'tutor']
   const { pathname, search } = useLocation()
   // Trang danh sách: nhớ URL (chủ đề, bộ lọc) cho tab menu của nó — bấm lại tab là về đúng chỗ cũ
   rememberList(pathname, search)
+  rememberStudy(pathname, search)
   // Trong Thư viện, đổi chủ đề chỉ đổi cột phải: giữ nguyên trang (không chạy lại hiệu ứng, không mất mục lục)
   const pageKey = pathname.match(/^\/(teacher|student)\/library/)?.[0] ?? pathname
 
@@ -188,7 +182,7 @@ export default function Layout() {
   const [ctxCollapsed, setCtxCollapsed] = useState(loadCtxCollapsed)
   const menuBtn = useRef(/** @type {HTMLButtonElement | null} */ (null))
   const sideRef = useRef(/** @type {HTMLElement | null} */ (null))
-  const railMode = docked // màn rộng: ☰ thu gọn / mở rộng thanh bên (cả giáo viên lẫn học sinh) thay vì mở ngăn kéo
+  const railMode = docked // màn rộng: ☰ thu gọn / mở rộng thanh bên thay vì mở ngăn kéo
   // Cột phải (ContextPanel): màn < 1360px là ngăn kéo bên phải, màn ≥ 1360px cho phép thu gọn / mở rộng
   const [ctxOpen, setCtxOpen] = useState(false)
   useEffect(() => {
@@ -223,7 +217,7 @@ export default function Layout() {
       }
       return
     }
-    if (docked) return setCtxOpen((v) => !v)
+    if (docked || !isTutor) return setCtxOpen((v) => !v)
     setDrawer(false)
     setCtxOpen(true)
   }
@@ -252,21 +246,24 @@ export default function Layout() {
   }, [drawer])
 
   // data-tabbar / data-side / data-ctx: các nút nổi (gấu, cụm cửa hàng, góp ý...) né thanh tab dưới / thanh bên (shell.css)
+  // data-hs: khung học sinh (student.css), cả trang cuộn như trang web thường, không có thanh bên
   const tabbar = !isTutor && !isFocusPage(pathname)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement
+    root.toggleAttribute('data-hs', !isTutor)
     root.toggleAttribute('data-tabbar', tabbar)
     // Khung cố định (shell.css, lib/scroller.js): màn rộng — trang không cuộn, nội dung và cột phải tự cuộn
-    root.toggleAttribute('data-shell', docked)
-    root.dataset.side = rail ? 'rail' : 'open'
+    root.toggleAttribute('data-shell', docked && isTutor)
+    if (isTutor) root.dataset.side = rail ? 'rail' : 'open'
     root.dataset.ctx = ctxCollapsed ? 'collapsed' : 'open'
     return () => {
+      root.removeAttribute('data-hs')
       delete root.dataset.side
       delete root.dataset.ctx
       root.removeAttribute('data-tabbar')
       root.removeAttribute('data-shell')
     }
-  }, [tabbar, rail, docked, ctxCollapsed])
+  }, [isTutor, tabbar, rail, docked, ctxCollapsed])
   // Header trong suốt ở đầu trang, đậm lên khi cuộn (chỉ đổi class khi vượt ngưỡng, không làm mờ nền)
   const [scrolled, setScrolled] = useState(false)
   const [exploring, setExploring] = useState(false)
@@ -281,6 +278,8 @@ export default function Layout() {
   useEffect(() => {
     const back = readGoogleReturn(window.location.href)
     if (!back?.linking) return
+    // Học sinh liên kết từ trang Tài khoản: báo kết quả ngay tại trang đó
+    if (back.path === '/student/me/tai-khoan') return void navigate(back.path, { replace: true, state: { googleError: back.error } })
     setGoogleError(back.error)
     setSettingsOpen(true)
     navigate(back.path, { replace: true })
@@ -306,6 +305,7 @@ export default function Layout() {
   }, [pathname, navMore])
   const studying = useStudying()
   const showMascot = useSettings().mascot
+  const seasonOn = useSeasonOn()
   // Kính thiên văn ghi địa điểm đang xem lên URL (?vu-tru=<id>): tải lại trang thì mở lại đúng chỗ.
   // Địa điểm trong URL chỉ là lời xin — SpaceExplorer vẫn kiểm placeAccess (lib/telescope.js) trước khi cho vào.
   const [params, setParams] = useSearchParams()
@@ -357,17 +357,29 @@ export default function Layout() {
     }
   }, [])
 
+  const openLab = useCallback(() => {
+    labWalkInRef.current = true
+    if (getSettings().soundEffects) primeDoorCreak()
+    setDrawer(false)
+    setLabOpen(true)
+  }, [])
+  // Của em (StudentMe.jsx) mở thẳng Phòng Khoa học hoặc Kính thiên văn
+  useEffect(() => {
+    const openSpace = () => setExploring(true)
+    window.addEventListener('open-lab', openLab)
+    window.addEventListener('open-space', openSpace)
+    return () => {
+      window.removeEventListener('open-lab', openLab)
+      window.removeEventListener('open-space', openSpace)
+    }
+  }, [openLab])
+
   /** Nút phòng khoa học / kính thiên văn: tròn trên thanh trên cùng, hoặc hàng có chữ trong ngăn kéo (`labeled`) @param {boolean} labeled @param {string} [extra] */
   const telescopeBtn = (labeled, extra = '') => (
     <button
       type="button"
       className={`${labeled ? 'side-btn' : 'btn btn-ghost theme-toggle'} telescope-btn ${extra}`}
-      onClick={() => {
-        labWalkInRef.current = true
-        if (getSettings().soundEffects) primeDoorCreak()
-        setDrawer(false)
-        setLabOpen(true)
-      }}
+      onClick={openLab}
       aria-label="Phòng Khoa học"
       title="Phòng Khoa học & Nghiên cứu"
     >
@@ -436,8 +448,8 @@ export default function Layout() {
 
   const content = (
     <div className={`app ${isTutor ? 'is-tutor' : 'is-student'}${intro ? ' is-intro' : ''}`}>
-      {/* Thanh bên chung cho giáo viên và học sinh: màn rộng ghim / thu gọn thành dải icon, màn hẹp là ngăn kéo */}
-      <aside id="app-side" ref={sideRef} className={`side ${drawer ? 'is-open' : ''}`} aria-label="Menu">
+      {/* Thanh bên của giáo viên, admin: màn rộng ghim / thu gọn thành dải icon, màn hẹp là ngăn kéo */}
+      {isTutor && <aside id="app-side" ref={sideRef} className={`side ${drawer ? 'is-open' : ''}`} aria-label="Menu">
         <div className="side-head">
           {brand}
           {/* Thanh bên ghim (màn rộng): nút ☰ thu gọn / mở rộng nằm ngay trong thanh bên, không trôi theo nội dung */}
@@ -458,8 +470,7 @@ export default function Layout() {
         </div>
         {nav}
         <div className="side-foot">
-          {/* Màn rộng không còn thanh trên cùng: chuông + ngắm vũ trụ + cửa hàng + góp ý nằm ở đây
-              (học sinh: cả màn hẹp; không còn nổi góc màn hình, đỡ che nội dung; chuỗi + Xu + Sao ở cột phải) */}
+          {/* Màn rộng không còn thanh trên cùng: chuông + ngắm vũ trụ + cửa hàng nằm ở đây */}
           {/* Tên + chuông chung một hàng (chuông chỉ còn icon + số chưa đọc) cho thanh bên ngắn lại */}
           <div className="side-user-row">
             <span className="side-user" title={profile.full_name}>
@@ -489,14 +500,13 @@ export default function Layout() {
           {/* Nút ít dùng gom sau "⋯ Thêm"; đang ở Cửa hàng / Hỏi đáp thì luôn hiện để thấy mình đang ở đâu */}
           {(footMore || /\/(shop|help)$/.test(pathname)) && (
             <>
-              {(docked || !isTutor) && (
-                <NavLink to={`/${profile.role !== 'student' ? 'teacher' : 'student'}/shop`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Cửa hàng gấu">
+              {docked && (
+                <NavLink to="/teacher/shop" className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Cửa hàng gấu">
                   <Icon name="shop" />
                   <span className="side-label">Cửa hàng gấu</span>
                 </NavLink>
               )}
-              {!isTutor && <FeedbackButton />}
-              <NavLink to={`/${isTutor ? 'teacher' : 'student'}/help`} className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Hỏi đáp">
+              <NavLink to="/teacher/help" className={({ isActive }) => (isActive ? 'side-btn is-current' : 'side-btn')} title="Hỏi đáp">
                 <Icon name="help" />
                 <span className="side-label">Hỏi đáp</span>
               </NavLink>
@@ -517,12 +527,12 @@ export default function Layout() {
             <span className="side-label">Đăng xuất</span>
           </button>
         </div>
-      </aside>
+      </aside>}
       {drawer && <div className="side-backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />}
 
       <div className="app-main">
         {/* Màn rộng: bỏ thanh trên cùng (CSS shell.css), các nút của nó đã vào thanh bên */}
-        <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`}>
+        {isTutor ? <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`}>
           <div className="topbar-inner">
             <button
               ref={menuBtn}
@@ -538,7 +548,6 @@ export default function Layout() {
             </button>
             {brand}
             <div className="topbar-user">
-              {!isTutor && !docked && <StreakFlame />}
               {!docked && <NotificationBell />}
               <button
                 type="button"
@@ -553,8 +562,12 @@ export default function Layout() {
               </button>
             </div>
           </div>
-        </header>
-        <main className="page">
+        </header> : <>
+          <StudentHeader scrolled={scrolled} onSettings={() => setSettingsOpen(true)} onSignOut={confirmSignOut} onLab={openLab} onCtx={() => setCtxOpen((v) => !v)} ctxOpen={ctxOpen} />
+          {/* Đang làm bài thì không có cảnh nào phía sau */}
+          {tabbar && (seasonOn && isWinter() ? <WinterScene /> : <StudentScene />)}
+        </>}
+        <main className="page" id={isTutor ? undefined : 'noi-dung'} tabIndex={isTutor ? undefined : -1}>
           <div className="page-body">
             {profile.role === 'teacher' && isAppProject(import.meta.env.VITE_SUPABASE_URL) && (
               <a href="/teacher" style={{ display: 'inline-block', marginBottom: 8, fontSize: 13, fontWeight: 600 }}>
@@ -562,6 +575,7 @@ export default function Layout() {
               </a>
             )}
             <InstallBanner />
+            {!isTutor && <StudySubNav />}
             {/* key theo đường dẫn: mỗi lần đổi trang chạy lại hiệu ứng hiện trang và xóa lỗi cũ */}
             <div key={pageKey} className="page-enter">
               <ErrorBoundary>
@@ -584,13 +598,11 @@ export default function Layout() {
               </button>
             </div>
             {/* Khối mặc định theo vai trò; khối của trang (ContextPanel) xếp ngay sau */}
-            {isTutor ? (
+            {isTutor && (
               <>
                 <TutorTodoPanel />
                 <TutorRecentPanel />
               </>
-            ) : (
-              <StudentTodayPanel />
             )}
           </aside>
           <button
@@ -607,25 +619,7 @@ export default function Layout() {
         {ctxOpen && <div className="side-backdrop ctx-backdrop" onClick={() => setCtxOpen(false)} aria-hidden="true" />}
       </div>
 
-      {/* Học sinh trên điện thoại: viên thuốc nổi 4 mục ở đáy màn hình, mục đang chọn mở rộng hiện chữ
-          (ẩn khi đang làm bài / đọc bài giảng). Lớp .dock-* (không dùng .tab: trùng kiểu tab của bài giảng ở content.css) */}
-      {tabbar && (
-        <nav className="tabbar" aria-label="Menu chính">
-          {items.map((it) => (
-            <NavLink
-              key={it.to}
-              to={listUrl(it.to)}
-              state={RESTORE}
-              end={it.end}
-              className={({ isActive }) => (isActive || it.also?.test(pathname) ? 'dock-tab is-active' : 'dock-tab')}
-            >
-              <Icon name={it.icon} size={21} />
-              <span className="dock-text">{it.label}</span>
-              {it.badge && <NavBadge item={it} />}
-            </NavLink>
-          ))}
-        </nav>
-      )}
+      {tabbar && !docked && <StudentDock slot={showMascot} />}
       {showMascot && (
         <Suspense fallback={null}>
           <Mascot />
@@ -634,7 +628,7 @@ export default function Layout() {
       {/* Đổi trang thì lên đầu; Back / Forward / mở lại tab thì về đúng chỗ cũ */}
       <ScrollMemory />
       <ScrollJump />
-      {/* Học sinh: cửa hàng + Góp ý luôn nằm trong thanh bên / ngăn kéo (Xu / Sao ở Bảng bên); chỉ giáo viên màn hẹp còn cụm nổi */}
+      {/* Chỉ giáo viên màn hẹp có cụm nổi; học sinh vào Tiệm Gấu từ Của em */}
       {!docked && isTutor && <PandaDock />}
       <DialogHost />
       {exploring && (
@@ -691,13 +685,10 @@ export default function Layout() {
   return <NotificationsProvider><PandaShopProvider>{content}</PandaShopProvider></NotificationsProvider>
 }
 
-const BADGE_TEXT = { reports: 'câu chờ xem', feedback: 'góp ý chưa xem', notices: 'thông báo mới' }
+const BADGE_TEXT = { reports: 'câu chờ xem', feedback: 'góp ý chưa xem' }
 
-/** Số cạnh mục menu. Học sinh ('notices'): số thông báo mới của chính tab đó, đọc ở đây vì Layout nằm ngoài NotificationsProvider.
- * @param {{ item: { to: string, badge?: string }, count?: number }} props */
-function NavBadge({ item, count }) {
-  const { tabNew } = useNotifications()
-  const n = count ?? tabNew[item.to] ?? 0
+/** Số cạnh mục menu. @param {{ item: { badge?: string }, count?: number }} props */
+function NavBadge({ item, count: n = 0 }) {
   // key theo số: số đổi thì nhãn nảy lên một lần (reports.css)
   return n > 0 && (
     <span key={n} className="nav-badge" aria-label={`${n} ${BADGE_TEXT[item.badge]}`}>

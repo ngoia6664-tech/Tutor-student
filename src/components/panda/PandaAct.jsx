@@ -1706,6 +1706,7 @@ export function useHold(onHold, enabled = true) {
           }, HOLD_MS)
         },
         onPointerUp: stop,
+        onTouchEnd: (e) => fired.current && e.preventDefault(), // gấu đã dời chỗ: không để cú chạm rơi trúng link bên dưới
         onPointerLeave: stop,
         onPointerCancel: stop, // vuốt cuộn trang trên điện thoại
         onContextMenu: (e) => e.preventDefault(), // nhấn giữ trên điện thoại không bật menu

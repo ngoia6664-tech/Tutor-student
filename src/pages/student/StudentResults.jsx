@@ -2,26 +2,38 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
-import { formatDateTime, formatScore, matchTitle, officialScore } from '../../lib/format.js'
-import { fetchStudentChapters } from '../../lib/chapters.js'
+import { formatScore, matchTitle, officialScore } from '../../lib/format.js'
+import { fetchStudentChapters, gradeLabel, keyOf, subjectLabel } from '../../lib/chapters.js'
 import { loadRetries, MAX_RETRIES, retryScore } from '../../lib/retries.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
-import { StudentAssignmentStatus, TeacherBadge, TypeBadge } from '../../components/Badges.jsx'
-import { useTeacherNames } from '../../lib/teacherNames.js'
+import { teacherLabel, useTeacherNames } from '../../lib/teacherNames.js'
 import FilterTree, { matchItem, selectionLabel, useTreeSelection } from '../../components/FilterTree.jsx'
 import Icon from '../../components/Icon.jsx'
 import CustomSelect from '../../components/CustomSelect.jsx'
-import ScoreChart from '../../components/ScoreChart.jsx'
+import ScoreChart, { ddmm } from '../../components/ScoreChart.jsx'
 import { toPoints } from '../../lib/scoreChart.js'
-import ResultsTrendPanel from '../../components/ResultsTrendPanel.jsx'
+import SubjectMark from '../../components/SubjectMark.jsx'
 import { examAnswersOpen, formatTimeVN, missingExamFallback, myHeldRecipients, myPendingExamResults, pendingExamListRows, withHeldRecipients } from '../../lib/examApi.js'
 
 const RESULT_FIELDS =
   'status, submitted_at, score, feedback, assigned_by, assignment:assignments(id, title, type, due_date, is_exam, opens_at, chapter_id, chapter:chapters(title))'
 
-// Bài đã nộp: điểm và nhận xét (nếu giáo viên đã chấm); cây bên trái lọc theo chủ đề.
+const SCORE_FILTERS = [
+  { value: 'all', label: 'Mọi mức điểm' },
+  { value: 'high', label: 'Từ 8 điểm' },
+  { value: 'medium', label: 'Từ 5 đến dưới 8' },
+  { value: 'low', label: 'Dưới 5, cần ôn lại' },
+  { value: 'pending', label: 'Chờ chấm' },
+]
+const SORTS = [
+  { value: 'recent', label: 'Mới nộp trước' },
+  { value: 'score_desc', label: 'Điểm cao trước' },
+  { value: 'score_asc', label: 'Điểm thấp trước' },
+]
+
+// Bài đã nộp: điểm và nhận xét (nếu giáo viên đã chấm). Lọc nhanh theo môn; mục lục gập ở dưới biểu đồ lọc tới từng chủ đề.
 // Điểm TB chỉ tính điểm chính thức (lần nộp đầu); điểm các lần tự làm lại hiện nhỏ, nhạt bên dưới.
 export default function StudentResults() {
   const { profile } = useAuth()
@@ -76,6 +88,11 @@ export default function StudentResults() {
   const chapterById = new Map(chapters.map((c) => [c.id, c]))
   const baseRows = (data?.list || []).filter((r) => matchItem(r, chapterById, sel))
   const where = selectionLabel(sel, chapterById, 'Bài khác')
+  // Các môn đã có bài nộp; một môn học ở nhiều lớp thì tách theo lớp (cây lọc cũng tách như vậy)
+  const subjects = [...new Map((data?.list || []).flatMap((r) => {
+    const c = chapterById.get(r.chapter_id)
+    return c ? [[`lop=${encodeURIComponent(keyOf(c.grade))}&mon=${encodeURIComponent(keyOf(c.subject))}`, c]] : []
+  })).entries()]
 
   // Lọc và sắp xếp
   const rows = useMemo(() => {
@@ -114,118 +131,58 @@ export default function StudentResults() {
     })
   }, [baseRows, deferredQuery, filterScore, sortBy])
 
-  // Điểm trung bình các bài đã chấm trong mục đang xem
   const scored = rows.filter((r) => r.officialScore !== null)
-  const avg = scored.length ? scored.reduce((n, r) => n + r.officialScore, 0) / scored.length : null
 
   const points = toPoints(scored, { linkOf: (aid) => `/student/assignments/${aid}`, chapterOf: (r) => r.assignment.chapter?.title })
   const isFiltering = query.trim().length > 0 || filterScore !== 'all' || sortBy !== 'recent'
 
   return (
-    <div className="library">
-      {/* Cột phải: xu hướng + 3 bài gần đây, theo đúng mục đang chọn trên cây */}
-      {data && <ResultsTrendPanel points={points} recent={rows.slice(0, 3)} />}
-      <FilterTree title="Kết quả" icon="results" chapters={chapters} items={data?.list || []} hideEmpty noneLabel="Bài khác" storageKey="results-tree-open" />
-      <section className="library-main library-panel">
-        <div className="page-head">
-          <div>
-            <h1>
-              <span className="title-icon"><Icon name="results" /></span>Kết quả
-            </h1>
-            {where && <p className="muted small page-sub">{where}</p>}
-          </div>
-          {avg !== null && (
-            <div className="avg-score" title={`Trung bình ${scored.length} bài đã chấm`}>
-              <span className="muted small">Điểm TB</span>
-              <span className="score">{formatScore(Math.round(avg * 100) / 100)}</span>
+    <div className="hs-kq">
+      <div className="hs-kq-dau">
+        <h1 className="sr-only">Kết quả</h1>
+        {subjects.length > 1 && (
+          <nav className="hs-loc" aria-label="Lọc theo môn">
+            <Link to="/student/results" className={sel.lop === undefined && !sel.ch ? 'is-on' : ''}>Tất cả</Link>
+            {subjects.map(([q, c]) => {
+              const on = sel.lop === keyOf(c.grade) && sel.mon === keyOf(c.subject)
+              const twice = subjects.some(([, o]) => o !== c && o.subject === c.subject)
+              return <Link key={q} to={`/student/results?${q}`} className={on ? 'is-on' : ''} aria-current={on ? 'true' : undefined}>{subjectLabel(c.subject)}{twice ? ` · ${gradeLabel(c.grade)}` : ''}</Link>
+            })}
+          </nav>
+        )}
+      </div>
+      <div className="hs-kq-trai">
+        {data && data.list.length > 0 && (
+          <section className="hs-the hs-kq-bd">
+            <ScoreChart points={points} quiet={!!where || isFiltering} />
+            <div className="hs-on-sai"><span>Câu làm sai được gom sẵn</span><Link to="/student/mistakes" className="btn">Ôn câu sai</Link></div>
+          </section>
+        )}
+        <FilterTree title="Kết quả" icon="results" chapters={chapters} items={data?.list || []} hideEmpty noneLabel="Bài khác" storageKey="results-tree-open" />
+      </div>
+      <section className="hs-kq-phai">
+        <h2 className="sr-only">Bài đã nộp{where && `: ${where}`}</h2>
+        {data && (baseRows.length > 1 || isFiltering) && (
+          <div className="hs-tim-hang">
+            <div className="hs-tim">
+              <Icon name="search" size={16} />
+              <input type="search" placeholder="Tìm bài đã nộp" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Tìm bài đã nộp" />
             </div>
-          )}
-        </div>
-
-        {/* Thanh tìm kiếm & bộ lọc kết quả */}
-        {data && baseRows.length > 1 && (
-          <div style={{ marginBottom: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-              <div style={{ position: 'relative', flex: '1 1 200px', minWidth: '180px' }}>
-                <input
-                  type="search"
-                  className="assign-search"
-                  style={{ width: '100%', paddingLeft: '2.1rem' }}
-                  placeholder="Tìm theo tên bài tập..."
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  aria-label="Tìm bài đã nộp"
-                />
-                <span style={{ position: 'absolute', left: '0.7rem', top: '50%', transform: 'translateY(-50%)', opacity: 0.5, pointerEvents: 'none' }}>
-                  <Icon name="search" size={15} />
-                </span>
-              </div>
-
-              <CustomSelect
-                value={sortBy}
-                onChange={setSortBy}
-                options={[
-                  { value: 'recent', label: 'Mới nộp nhất', icon: 'clock' },
-                  { value: 'score_desc', label: 'Điểm cao ➔ thấp', icon: 'trend' },
-                  { value: 'score_asc', label: 'Điểm thấp ➔ cao', icon: 'trend' },
-                ]}
-                prefixLabel="Sắp xếp: "
-                icon="clock"
-                ariaLabel="Sắp xếp kết quả"
-              />
-            </div>
-
-            <div className="chips" style={{ margin: 0, flexWrap: 'wrap', gap: '0.35rem' }}>
+            <CustomSelect value={filterScore} onChange={setFilterScore} options={SCORE_FILTERS} ariaLabel="Lọc theo điểm" />
+            <CustomSelect value={sortBy} onChange={setSortBy} options={SORTS} ariaLabel="Sắp xếp kết quả" />
+            {isFiltering && (
               <button
                 type="button"
-                className={`chip${filterScore === 'all' ? ' active' : ''}`}
-                onClick={() => setFilterScore('all')}
+                className="btn btn-ghost"
+                onClick={() => {
+                  setQuery('')
+                  setFilterScore('all')
+                  setSortBy('recent')
+                }}
               >
-                Tất cả ({baseRows.length})
+                <Icon name="close" size={14} /> Xóa lọc
               </button>
-              <button
-                type="button"
-                className={`chip${filterScore === 'high' ? ' active' : ''}`}
-                onClick={() => setFilterScore('high')}
-              >
-                🌟 Giỏi (≥ 8.0)
-              </button>
-              <button
-                type="button"
-                className={`chip${filterScore === 'medium' ? ' active' : ''}`}
-                onClick={() => setFilterScore('medium')}
-              >
-                👍 Đạt (5.0 - 7.9)
-              </button>
-              <button
-                type="button"
-                className={`chip${filterScore === 'low' ? ' active' : ''}`}
-                onClick={() => setFilterScore('low')}
-              >
-                ⚠️ Cần ôn lại (&lt; 5.0)
-              </button>
-              <button
-                type="button"
-                className={`chip${filterScore === 'pending' ? ' active' : ''}`}
-                onClick={() => setFilterScore('pending')}
-              >
-                ⏳ Chờ chấm
-              </button>
-              {isFiltering && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small"
-                  onClick={() => {
-                    setQuery('')
-                    setFilterScore('all')
-                    setSortBy('recent')
-                  }}
-                  style={{ padding: '0.1rem 0.4rem' }}
-                >
-                  <Icon name="close" size={13} /> Xóa lọc
-                </button>
-              )}
-            </div>
+            )}
           </div>
         )}
 
@@ -233,56 +190,50 @@ export default function StudentResults() {
         <ErrorBox message={error} onRetry={reload} />
 
         {!loading && !error && rows.length === 0 && (
-          <div className="empty">
+          <p className="hs-the hs-trong">
             {isFiltering
               ? 'Không tìm thấy bài nộp nào phù hợp với bộ lọc.'
               : where
                 ? 'Mục này chưa có bài đã nộp.'
-                : 'Bạn chưa nộp bài nào.'}
-          </div>
-        )}
-
-        {!loading && !error && !isFiltering && (
-          <ScoreChart points={points} quiet={!!where} />
+                : 'Em chưa nộp bài nào. Nộp xong, điểm và lời nhận xét của thầy cô hiện ở đây.'}
+          </p>
         )}
 
         {!loading && !error && rows.length > 0 && (
-          <div className="list">
-            {rows.map((r) => (
-              <Link key={r.assignment.id} to={`/student/assignments/${r.assignment.id}`} className="list-item">
-                <div className="row row-between">
-                  <div className="list-item-title">{r.assignment.title}</div>
-                  {r.officialScore !== null && <span className="score">{formatScore(r.officialScore)} điểm</span>}
-                </div>
-                <div className="row">
-                  {r.assignment.chapter && <span className="badge badge-primary">{r.assignment.chapter.title}</span>}
-                  <TeacherBadge ids={r.assigned_by} names={names} />
-                  {r.pendingExamTime ? <span className="badge">Điểm mở lúc {formatTimeVN(r.pendingExamTime)}</span>
-                    : r.unknownPublish ? <span className="badge badge-muted">Chưa xem được điểm, hãy tải lại trang</span> : <>
-                    <TypeBadge type={r.assignment.type} />
-                    <StudentAssignmentStatus status={r.status} score={r.score} />
-                  </>}
-                  <span className="muted small">Nộp: {formatDateTime(r.submitted_at)}</span>
-                </div>
-                {r.status === 'checked' && r.feedback && (
-                  <p className="small" style={{ margin: '0.5rem 0 0', whiteSpace: 'pre-wrap' }}>
-                    💬 {r.feedback.length > 160 ? r.feedback.slice(0, 160) + '…' : r.feedback}
-                  </p>
-                )}
-                {r.retries.length > 0 && (
-                  <p className="retry-line">↻ Làm lại: {r.retries.map((t) => `lần ${t.attempt_no} ${retryScore(t, false)}`).join(' · ')}</p>
-                )}
-                {r.retriesOpen && <p className="retry-line">
-                  <Icon name="refresh" size={14} />{' '}
-                  {r.retryLeft === null ? 'Chưa xem được số lượt luyện lại.'
-                    : r.retryLeft === 0 ? 'Hết lượt luyện lại. Em vẫn có thể xem lại bài hoặc vào Ôn tập.'
-                      : `Còn ${r.retryLeft} lượt luyện lại · Không tốn Xu`}
-                </p>}
-              </Link>
-            ))}
-          </div>
+          <ul className="hs-the hs-ds hs-kq-ds">
+            {rows.map((r) => <li key={r.assignment.id}><ResultRow r={r} subject={chapterById.get(r.chapter_id)?.subject} teacher={teacherLabel(r.assigned_by, names)} /></li>)}
+          </ul>
         )}
       </section>
     </div>
+  )
+}
+
+/** Một bài đã nộp @param {{ r: any, subject?: string | null, teacher: string | null }} props */
+function ResultRow({ r, subject, teacher }) {
+  const a = r.assignment
+  const note = r.status === 'checked' && r.feedback
+  return (
+    <Link to={`/student/assignments/${a.id}`} className="hs-dong">
+      <SubjectMark subject={subject} />
+      <span className="hs-giua">
+        <b>{a.title}</b>
+        <small><b>{subjectLabel(subject)}</b>{[a.chapter?.title, a.is_exam && 'Đề thi', r.submitted_at && `nộp ${ddmm(r.submitted_at)}`, !note && teacher].filter(Boolean).map((t) => ` · ${t}`)}</small>
+        {r.pendingExamTime && <small>Điểm mở lúc {formatTimeVN(r.pendingExamTime)}</small>}
+        {note && <span className="hs-phe"><b>{(r.assigned_by?.length === 1 && teacher) || 'Nhận xét'}:</b> {r.feedback.length > 160 ? r.feedback.slice(0, 160) + '…' : r.feedback}</span>}
+        {r.retries.length > 0 && <small>Làm lại: {r.retries.map((t) => `lần ${t.attempt_no} ${retryScore(t, false)}`).join(' · ')}</small>}
+        {r.retriesOpen && (
+          <small>
+            {r.retryLeft === null ? 'Chưa xem được số lượt luyện lại.'
+              : r.retryLeft === 0 ? 'Hết lượt luyện lại. Em vẫn có thể xem lại bài hoặc vào Ôn tập.'
+                : `Còn ${r.retryLeft} lượt luyện lại · Không tốn Xu`}
+          </small>
+        )}
+      </span>
+      {r.officialScore !== null ? <span className="hs-nhan is-diem"><span aria-hidden="true">{formatScore(r.officialScore).replace('.', ',')}</span><span className="sr-only">{formatScore(r.officialScore).replace('.', ',')} điểm</span></span>
+        : r.pendingExamTime ? <span className="hs-nhan is-warn">Chờ công bố</span>
+          : r.unknownPublish ? <span className="hs-nhan">Chưa xem được điểm, hãy tải lại trang</span>
+            : <span className="hs-nhan">{r.status === 'done' ? 'Chờ chấm' : 'Chưa có điểm'}</span>}
+    </Link>
   )
 }

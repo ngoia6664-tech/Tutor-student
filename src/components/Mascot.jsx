@@ -1,5 +1,5 @@
 // @ts-nocheck — nợ kiểu: xóa dòng này rồi chạy npm run typecheck để sửa
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext.jsx'
 import { supabase } from '../lib/supabase.js'
 import { countOpenReports } from '../lib/reports.js'
@@ -21,7 +21,7 @@ import { INTERACTIONS, PandaActLayer, actClass, stageOverflow, useHold, usePanda
 //   Bấm dồn dập (≥ 3 lần / 4 giây) thì trêu lại, nhắc làm bài, quá 7 lần thì giận: mood 'sulk' nằm cuộn giả ngủ vài giây.
 // - Nghe sự kiện 'mascot' (lib/celebrate.js) để nói / nhảy lên ăn mừng.
 // - Mặc bộ đang chọn ở Panda Fashion Shop ở MỌI tư thế (ngồi, leo, lăn, ngủ...) + viền sáng theo bộ (styles/panda-skin.css).
-// - Bộ từ Hiếm ⭐⭐ có hoạt cảnh riêng (components/panda/PandaAct.jsx): GIỮ chuột / ngón tay trên gấu khi gấu đang rảnh → mood 'act',
+// - Bộ từ Hiếm ⭐⭐ có hoạt cảnh riêng (components/panda/PandaAct.jsx): GIỮ chuột / ngón tay trên gấu kể cả khi đang leo / đi / lăn → mood 'act',
 //   gấu diễn rồi về idle. Bấm thường vẫn là nhắc bài / giảng mẹo. Không bao giờ tự phát.
 // - Rảnh thì cứ ~10 giây làm một trò (leo tre hay gặp nhất); 30 giây không thao tác thì ngủ.
 // - Tự ẩn khi đang làm đề có tính giờ (styles/mascot.css). "Cất gấu" thu gấu lại thành nút nhỏ, nhớ trên máy này.
@@ -35,18 +35,16 @@ const ACTIVITIES = [
   { mood: 'roll', weight: 2, ms: 6_500, then: { mood: 'dizzy', ms: 2_200 } }, // lăn xong thì chóng mặt
 ]
 
+// Mẹo học chung cho mọi môn
 const TIPS = [
-  'Vận tốc trung bình `v = s / t`. Đổi km/h sang m/s thì chia 3,6 nhé!',
-  'Vẽ hình và chọn chiều dương trước khi viết phương trình.',
-  'Định luật II Newton: `F = m·a`. Lực tổng hợp mới là F, đừng quên lực ma sát!',
-  'Kiểm tra lại đơn vị của đáp số, sai đơn vị là mất điểm oan đó.',
-  '`g ≈ 9,8 m/s²`, nhưng đề cho 10 thì dùng 10 nha.',
-  'Gặp bài khó? Viết ra đại lượng đã cho và đại lượng cần tìm trước.',
-  '`Cơ năng = động năng + thế năng`. Không có ma sát thì cơ năng bảo toàn.',
-  'Định luật Ôm: `I = U / R`. Nối tiếp thì cùng I, song song thì cùng U.',
   'Đọc kỹ đề: "đúng" hay "không đúng"? Một chữ đổi cả đáp án!',
+  'Gạch chân điều đề cho và điều đề hỏi trước khi làm nhé.',
+  'Gặp câu khó thì đánh dấu, làm câu khác trước rồi quay lại.',
+  'Làm xong nhớ đọc lại một lượt, sửa lỗi nhỏ là giữ được điểm đó.',
+  'Thử kể lại bài vừa học bằng lời của em. Kể được là đã hiểu!',
   'Ôn câu sai là cách tiến bộ nhanh nhất đó!',
   'Học một chút mỗi ngày tốt hơn học dồn một lần.',
+  'Chỗ nào chưa hiểu, ghi ra giấy để hỏi thầy cô nha.',
 ]
 
 // Mẹo cho giáo viên (bấm gấu sau lần nhắc việc đầu). Không có mục Góp ý: góp ý sẽ chuyển sang admin
@@ -146,6 +144,8 @@ function MascotBody() {
   const [mood, setMoodState] = useState('idle')
   const [bubble, setBubble] = useState(null) // { kind: 'board' | 'speech', text, id }
   const moodRef = useRef('idle')
+  const stageEl = useRef(null)
+  const actFrom = useRef('0 0') // chỗ gấu đang đứng lúc bắt đầu diễn
   const sleepy = useRef(false)
   const timers = useRef({})
   const reminded = useRef(false)
@@ -280,6 +280,17 @@ function MascotBody() {
     return false
   }
 
+  // Đang leo / đi / lăn dở mà diễn: trượt về góc cùng nhịp bước ra sân diễn (.mascot-body translate), không nhảy phắt
+  function whereNow() {
+    const el = stageEl.current
+    const x = new DOMMatrix(getComputedStyle(el).transform).m41
+    const y = new DOMMatrix(getComputedStyle(el.querySelector('.mascot-body')).transform).m42
+    return `${x}px ${y}px`
+  }
+  useLayoutEffect(() => {
+    if (mood === 'act') stageEl.current.animate({ translate: [actFrom.current, '0 0'] }, { duration: 400, easing: 'ease' })
+  }, [mood])
+
   // Hoạt cảnh của trang phục: chặn mọi trò khác (mood 'act'), diễn xong về idle. Máy bật giảm chuyển động: chỉ nói câu của hoạt cảnh
   function playAct() {
     if (reduceMotion) {
@@ -289,15 +300,16 @@ function MascotBody() {
     clearTimeout(timers.current.bubble)
     clearTimeout(timers.current.activity)
     if (!act.play(rest)) return false
+    actFrom.current = whereNow()
     sleepy.current = false
     setBubble(null)
     setMood('act') // tiếng của hoạt cảnh do usePandaAct phát (lib/pandaSfx.js)
     return true
   }
 
-  // Giữ trên gấu: chỉ diễn khi đang rảnh (không đang làm bài / đang diễn / đang giận)
+  // Giữ trên gấu: diễn ngay, kể cả đang dở trò (không diễn khi đang làm bài / đang diễn / đang giận / đang mừng)
   function onHold() {
-    if (studyingRef.current || !['idle', 'sleep', 'talk', 'teach'].includes(moodRef.current)) return
+    if (studyingRef.current || ['act', 'sulk', 'cheer'].includes(moodRef.current)) return
     playAct()
   }
   const hold = useHold(onHold, act.has)
@@ -405,7 +417,7 @@ function MascotBody() {
           <BubbleActions onClose={closeBubble} onHide={hide} />
         </div>
       )}
-      <div className="mascot-stage">
+      <div className="mascot-stage" ref={stageEl}>
         {shown === 'climb' && <Bamboo />}
         <button
           type="button"

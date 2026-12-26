@@ -53,8 +53,8 @@ export function PandaShopProvider({ children }) {
     if (!data.dailyAvailable || data.streak?.done_today) return
     const n = data.streak?.current || 0
     const text = n
-      ? `Chuỗi ${n} ngày 🔥 đang chờ bạn! Bấm nút dưới ngọn lửa góc trên để làm Ôn tập hôm nay, giữ chuỗi và nhận Xu nhé.`
-      : 'Làm Ôn tập hôm nay để thắp ngọn lửa chuỗi 🔥 nhé! Bấm nút dưới ngọn lửa góc trên, xong còn được Xu.'
+      ? `Chuỗi ${n} ngày 🔥 đang chờ bạn! Bấm ngọn lửa ở góc trên để làm Ôn tập hôm nay, giữ chuỗi và nhận Xu nhé.`
+      : 'Làm Ôn tập hôm nay để thắp ngọn lửa chuỗi 🔥 nhé! Bấm ngọn lửa ở góc trên, xong còn được Xu.'
     nudgeTimer.current = setTimeout(() => mascotSay(text), data.unseen?.length ? 7000 : 2500)
   }, [data])
   useEffect(() => () => clearTimeout(nudgeTimer.current), [])

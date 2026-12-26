@@ -1,6 +1,5 @@
 import Icon from './Icon.jsx'
 import { EXAM_MINUTES, maxPoints, viNum } from '../lib/exam.js'
-import { isAnswered } from './ExerciseBody.jsx'
 
 // Tiêu đề một phần của đề thi: "PHẦN I. Trắc nghiệm nhiều phương án lựa chọn" + cách tính điểm
 export function PartHeading({ part, count }) {
@@ -13,42 +12,6 @@ export function PartHeading({ part, count }) {
         {count ? <span className="muted"> ({count} câu)</span> : null}
       </div>
       <div className="muted small">{part.note}</div>
-    </div>
-  )
-}
-
-// Phiếu trả lời: lưới số câu theo từng phần; câu đã làm được tô màu, bấm để nhảy tới câu
-export function ExamNav({ groups, answers }) {
-  // block 'start' + scroll-margin-top (attempts.css): đầu câu nằm ngay dưới header và thanh tiến độ
-  const jump = (id) => document.getElementById(`q-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  const done = groups.reduce((n, g) => n + g.items.filter(({ ex }) => isAnswered(ex, answers[ex.id])).length, 0)
-  const total = groups.reduce((n, g) => n + g.items.length, 0)
-  return (
-    <div className="card exam-nav">
-      <div className="row row-between" style={{ marginBottom: '0.5rem' }}>
-        <strong>Phiếu trả lời</strong>
-        <span className="muted small">
-          Đã làm {done}/{total} câu
-        </span>
-      </div>
-      {groups.map((g) => (
-        <div key={g.part?.kind || 'all'} className="exam-nav-part">
-          {g.part?.roman && <span className="exam-nav-label">Phần {g.part.roman}</span>}
-          <div className="exam-nav-grid">
-            {g.items.map(({ ex, no }) => (
-              <button
-                key={ex.id}
-                type="button"
-                className={isAnswered(ex, answers[ex.id]) ? 'exam-nav-cell done' : 'exam-nav-cell'}
-                onClick={() => jump(ex.id)}
-                aria-label={`Câu ${no}${g.part?.roman ? ` phần ${g.part.roman}` : ''}`}
-              >
-                {no}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
     </div>
   )
 }

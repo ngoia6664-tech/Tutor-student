@@ -1,11 +1,11 @@
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { supabase, unwrap } from '../../lib/supabase.js'
 import { useAsync } from '../../lib/useAsync.js'
-import Loading from '../../components/Loading.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
 import LessonView from '../../components/LessonView.jsx'
 import StudyNowButton from '../../components/StudyNowButton.jsx'
 import { listUrl } from '../../lib/navMemory.js'
+import Icon from '../../components/Icon.jsx'
 import { RESTORE } from '../../components/ListLink.jsx'
 
 export default function StudentLesson() {
@@ -26,12 +26,12 @@ export default function StudentLesson() {
     return { lesson, assignments, moved: null }
   }, [id])
 
-  if (loading) return <Loading />
+  if (loading) return <div className="hs-trang hs-doc"><div className="hs-the hs-cho" aria-busy="true" role="status" aria-label="Đang tải" /></div>
   if (error)
     return (
-      <div>
+      <div className="hs-trang hs-doc">
         <ErrorBox message={error} onRetry={reload} />
-        <Link to={listUrl('/student/library')} state={RESTORE}>← Thư viện</Link>
+        <Link to={listUrl('/student/library')} state={RESTORE} className="btn hs-lui">← Thư viện</Link>
       </div>
     )
   if (data.moved) return <Navigate to={`/student/lessons/${data.moved}`} replace />
@@ -40,29 +40,25 @@ export default function StudentLesson() {
   const back = { to: `/student/library/${data.lesson.chapter_id || 'khac'}`, label: '← Thư viện' }
 
   return (
-    <div>
-      <Link to={back.to} state={RESTORE} className="small">
-        {back.label}
-      </Link>
-      {data.lesson.chapter_id && (
-        <div className="row" style={{ marginTop: '0.5rem' }}>
-          <StudyNowButton chapterId={data.lesson.chapter_id} />
-        </div>
-      )}
-      <div style={{ marginTop: '0.5rem' }}>
-        <LessonView lesson={data.lesson} />
+    <div className="hs-trang hs-doc">
+      <div className="hs-doc-dau">
+        <Link to={back.to} state={RESTORE} className="btn hs-lui">{back.label}</Link>
+        {data.lesson.chapter_id && <StudyNowButton chapterId={data.lesson.chapter_id} />}
       </div>
+      <LessonView lesson={data.lesson} />
       {data.assignments.length > 0 && (
-        <div className="card">
-          <h2>Bài tập của bài này</h2>
-          <div className="list">
+        <section className="hs-nhom">
+          <h2>Bài tập của bài này <span>{data.assignments.length}</span></h2>
+          <ul className="hs-the hs-ds">
             {data.assignments.map((a) => (
-              <Link key={a.id} to={`/student/assignments/${a.id}`} className="list-item">
-                ✏️ {a.title}
-              </Link>
+              <li key={a.id}>
+                <Link to={`/student/assignments/${a.id}`} className="hs-dong">
+                  <Icon name="edit" size={20} /><span className="hs-giua"><b>{a.title}</b></span><Icon name="right" size={18} />
+                </Link>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </section>
       )}
     </div>
   )

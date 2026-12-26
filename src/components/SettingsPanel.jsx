@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import Icon from './Icon.jsx'
 import { PRESETS, performanceMode, prefersReducedMotion, resetSettings, updateSettings, useSettings } from '../lib/settings.js'
 import { useTheme } from '../lib/theme.js'
+import { setSeasonOn, useSeasonOn } from './SeasonScene.jsx'
+import { useThemeToggle } from './ThemeToggle.jsx'
 import { useFocusTrap } from '../lib/useFocusTrap.js'
 import { useAsync } from '../lib/useAsync.js'
 import { GOOGLE_UNKNOWN, googleEmail, googleEnabled, linkGoogle, loginLink } from '../lib/googleAuth.js'
@@ -34,6 +36,8 @@ const NIGHT_WEATHER_OPTIONS = [
 /** @param {{ onClose: () => void, googleError?: string | null }} props googleError: lỗi vừa mang về từ Google khi liên kết */
 export default function SettingsPanel({ onClose, googleError = null }) {
   const s = useSettings()
+  // Khung học sinh (student.css) không có cảnh lớp học phía sau nên không hiện phần chỉnh cảnh
+  const isStudent = useAuth().profile?.role === 'student'
   const theme = useTheme()
   const isLight = theme === 'light'
   const weatherOptions = isLight ? DAY_WEATHER_OPTIONS : NIGHT_WEATHER_OPTIONS
@@ -53,7 +57,8 @@ export default function SettingsPanel({ onClose, googleError = null }) {
           </button>
         </div>
 
-        <GoogleSection returnError={googleError} />
+        {/* Học sinh liên kết Google ở trang Tài khoản */}
+        {!isStudent && <GoogleSection returnError={googleError} />}
 
         <section className="settings-section">
           <h3>Hiệu năng</h3>
@@ -75,6 +80,7 @@ export default function SettingsPanel({ onClose, googleError = null }) {
           {mode === 'custom' && <p className="settings-note">Đang tùy chỉnh riêng từng mục bên dưới.</p>}
         </section>
 
+        {isStudent ? <StudentSections s={s} reduced={reduced} /> : <>
         <section className="settings-section">
           <h3>{isLight ? 'Không gian lớp học ban ngày (Nắng ấm)' : 'Không gian lớp học ban đêm (Gác mái trăng rọi)'}</h3>
           <div className="settings-weathers" role="radiogroup" aria-label={isLight ? 'Không khí ngoài hiên lớp học' : 'Bầu trời đêm ngoài khung cửa gác mái'}>
@@ -163,6 +169,7 @@ export default function SettingsPanel({ onClose, googleError = null }) {
             />
           </label>
         </section>
+        </>}
 
         <ResetButton />
       </div>
@@ -171,24 +178,60 @@ export default function SettingsPanel({ onClose, googleError = null }) {
   )
 }
 
-// Liên kết Google vào tài khoản đang đăng nhập; ẩn khi máy chủ chưa bật Google
-function GoogleSection({ returnError }) {
+/** Phần dưới của bảng Cài đặt học sinh. Cảnh lớp học và nhạc nền không có trong khung học sinh nên không có mục chỉnh
+ * @param {{ s: typeof import('../lib/settings.js').DEFAULTS, reduced: boolean }} props */
+function StudentSections({ s, reduced }) {
+  const { theme, toggle } = useThemeToggle()
+  return (
+    <>
+      <section className="settings-section">
+        <h3>Hình ảnh</h3>
+        {reduced && <p className="settings-note">Thiết bị đang bật “Giảm chuyển động”: chuyển động không cần thiết đã tự giảm.</p>}
+        <Toggle label="Nền tối" desc="Dịu mắt khi học buổi tối" on={theme === 'dark'} set={toggle} />
+        <Toggle label="Cảnh theo mùa" desc="Tắt thì về nền tre" on={useSeasonOn()} set={setSeasonOn} />
+      </section>
+      <section className="settings-section">
+        <h3>Gấu và hiệu ứng</h3>
+        <Toggle label="Hiện gấu" desc="Giáo sư Gấu Trúc ở góc màn hình" on={s.mascot} set={(v) => updateSettings({ mascot: v })} />
+        <Toggle label="Chuyển động của gấu" desc="Đi dạo, leo tre, đọc sách" on={s.mascotAnimation} disabled={!s.mascot} set={(v) => updateSettings({ mascotAnimation: v })} />
+        <Toggle label="Ăn mừng" desc="Pháo giấy khi nộp bài, ôn xong" on={s.celebration} set={(v) => updateSettings({ celebration: v })} />
+        <Toggle label="Hiệu ứng du hành" desc="Gấu lên tàu khi đổi nơi ở Kính thiên văn" on={s.travelAnimation} set={(v) => updateSettings({ travelAnimation: v })} />
+      </section>
+      <section className="settings-section">
+        <h3>Âm thanh</h3>
+        <Toggle label="Tiếng động" desc="Tiếng gấu, kính thiên văn, hành tinh" on={s.soundEffects} set={(v) => updateSettings({ soundEffects: v })} />
+      </section>
+    </>
+  )
+}
+
+// Liên kết Google vào tài khoản đang đăng nhập (dùng cả ở trang Tài khoản của học sinh); ẩn khi máy chủ chưa bật Google
+// `page`: đứng riêng trong trang Tài khoản nên lúc đang tải hay chưa bật vẫn phải có chữ
+/** @param {{ returnError: string | null, page?: boolean }} props */
+export function GoogleSection({ returnError, page = false }) {
   const { user, profile } = useAuth()
   const { data, error, reload } = useAsync(async () => {
     const enabled = await googleEnabled()
     return { enabled, email: enabled ? await googleEmail() : null }
   }, [])
   const [linkError, setLinkError] = useState(returnError)
-  if (!error && (!data || data.enabled === false)) return null
+  if (!error && (!data || data.enabled === false)) return page ? (
+    <section className="settings-section">
+      <h3>Tài khoản Google</h3>
+      <p className="settings-note" role="status">{data ? 'Danlora chưa mở liên kết Google. Em vẫn đăng nhập bằng email và mật khẩu như bình thường.' : 'Đang kiểm tra…'}</p>
+    </section>
+  ) : null
   return (
     <section className="settings-section">
       <h3>Tài khoản Google</h3>
       <ErrorBox message={error} onRetry={reload} />
       {!data?.email && <ErrorBox message={linkError} />}
       {data?.enabled === null && <p className="settings-note" role="status">{GOOGLE_UNKNOWN}</p>}
-      {data?.email && <p className="settings-note">Đã liên kết: {data.email}</p>}
+      {data?.email && <p className={page ? 'settings-note hs-gg-xong' : 'settings-note'}>Đã liên kết: {data.email}</p>}
+      {page && data?.email && <p className="settings-note">Lần sau em bấm “Tiếp tục với Google” ở trang đăng nhập là vào học.</p>}
       {data?.enabled && !data.email && (
         <>
+          {page && <p className="settings-note">Liên kết một lần, lần sau em bấm “Tiếp tục với Google” là vào học. Email và mật khẩu cũ vẫn dùng được.</p>}
           <p className="settings-note">Đang dùng tài khoản: {[profile?.full_name, user?.email].filter(Boolean).join(', ')}</p>
           <GoogleButton label="Liên kết Google" link={loginLink()} start={linkGoogle} onError={setLinkError} />
         </>
@@ -226,6 +269,7 @@ function ResetButton() {
         onClick={() => {
           if (!confirm) return setConfirm(true)
           resetSettings()
+          setSeasonOn(true) // cảnh theo mùa lưu ngoài lib/settings.js
           setConfirm(false)
         }}
       >

@@ -23,9 +23,10 @@ function readOpen() {
  * - results: { exercise_id: kết quả questionResult } (học sinh): đếm và gom câu theo đây thay cho is_correct; scored = có điểm thầy cô cho từng câu
  * - labels: { exercise_id: "3" | "I.3" } · notes: { exercise_id: lời phê }
  * - idPrefix: id của khối câu là `${idPrefix}${exercise_id}`
+ * - listOnly: chỉ hiện các danh sách câu (không số đếm, không thanh tiến độ)
  * - panel: màn ≥ 1360px đưa khối này sang cột phải (như QuestionGrid của học sinh), thanh dính bị shell.css ẩn đi
  */
-export default function ResultProgress({ exercises, answers, results = null, scored = false, reviewLabel = '', labels, notes = {}, idPrefix = 'q-', panel = false }) {
+export default function ResultProgress({ exercises, answers, results = null, scored = false, reviewLabel = '', labels, notes = {}, idPrefix = 'q-', panel = false, listOnly = false }) {
   const [open, setOpen] = useState(readOpen)
   const selfRef = useRef(null)
   const top = useStickyTop(selfRef)
@@ -113,6 +114,16 @@ export default function ResultProgress({ exercises, answers, results = null, sco
       {panel || scored ? '🎉 Không có câu sai nào.' : total ? 'Không có câu nào bị máy chấm sai.' : 'Giáo viên chấm phần tự luận.'}
     </p>
   )
+
+  // Trang xem lại của học sinh: số câu đã ghi ở dải kết quả, ở đây chỉ còn danh sách bấm được
+  if (listOnly) {
+    return (
+      <div className="card xl-can-xem">
+        <h2>Câu cần xem lại</h2>
+        {lists}
+      </div>
+    )
+  }
 
   return (
     <>

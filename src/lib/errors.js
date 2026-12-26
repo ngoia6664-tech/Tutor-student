@@ -12,7 +12,7 @@ export function errMsg(err) {
 
   if (/Invalid login credentials/i.test(raw)) return 'Email hoặc mật khẩu không đúng.'
   if (/Email not confirmed/i.test(raw)) return 'Email chưa được xác nhận. Hãy báo quản trị viên.'
-  if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return 'Không kết nối được máy chủ. Kiểm tra mạng hoặc VITE_SUPABASE_URL.'
+  if (/Failed to fetch|NetworkError|Load failed/i.test(raw)) return 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
   if (/JWT expired/i.test(raw)) return 'Phiên đăng nhập đã hết hạn. Hãy đăng xuất và đăng nhập lại.'
   if (/row-level security|violates row-level/i.test(raw)) return 'Bạn không có quyền thực hiện thao tác này.'
   if (/Payload too large|exceeded the maximum allowed size/i.test(raw)) return 'File quá lớn.'

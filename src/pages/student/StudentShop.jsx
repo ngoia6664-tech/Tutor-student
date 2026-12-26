@@ -61,10 +61,10 @@ export default function StudentShop() {
       </div>
 
       <header className="shop-head">
-        <Link to={homeOf(profile.role)} className="small">
-          ← Quay lại học tập
+        <Link to={isTutor ? homeOf(profile.role) : '/student/me'} className="small">
+          {isTutor ? '← Quay lại học tập' : '← Của em'}
         </Link>
-        <h1>Panda Fashion Shop</h1>
+        <h1>{isTutor ? 'Panda Fashion Shop' : 'Tiệm Gấu'}</h1>
         <p>Chọn đồ cho Giáo sư Gấu Trúc mặc thử. Bấm vào một bộ để xem gấu diện lên người.</p>
         {isTutor && <span className="shop-access">♔ Giáo viên: mặc thử mọi bộ</span>}
       </header>

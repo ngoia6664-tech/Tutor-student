@@ -18,7 +18,10 @@ import { isLibraryEditorFrame, isLibraryEditorRoute, LIBRARY_EDITOR_CLOSE, libra
 const TeacherShell = lazy(() => import('./components/TeacherShell.jsx'))
 
 const {
+  StudentAccount,
   StudentHome,
+  StudentMe,
+  StudentToday,
   StudentShop,
   StudentAssignment,
   StudentResults,
@@ -230,7 +233,10 @@ function AppRoutes({ embedded = false }) {
           </ProtectedRoute>
         }
       >
-        <Route index element={<StudentHome />} />
+        <Route index element={<StudentToday />} />
+        <Route path="todo" element={<StudentHome />} />
+        <Route path="me" element={<StudentMe />} />
+        <Route path="me/tai-khoan" element={<StudentAccount />} />
         <Route path="shop" element={<StudentShop />} />
         <Route path="assignments/:id" element={<StudentAssignment />} />
         <Route path="results" element={<StudentResults />} />

@@ -151,7 +151,7 @@ export function examSummary(exercises, answers = {}) {
   }).filter((p) => p.count)
   const got = round2(parts.reduce((n, p) => n + p.got, 0))
   const max = round2(parts.reduce((n, p) => n + p.max, 0))
-  return { parts, got, max, score10: max ? round2((got / max) * 10) : 0 }
+  return { parts, got, max, score10: max ? round2((got / max) * 10 + 1e-9) : 0 }
 }
 
 /**

@@ -5,30 +5,13 @@ import Icon from './Icon.jsx'
 import { KINDS, RATINGS, sendFeedback } from '../lib/feedback.js'
 import { errMsg } from '../lib/errors.js'
 import { mascotSay } from '../lib/celebrate.js'
-import { useStudying } from '../lib/studyLock.js'
 import { useFocusTrap } from '../lib/useFocusTrap.js'
 
 const MAX = 2000
 
-// Nút "Góp ý" (học sinh): một hàng trong thanh bên / ngăn kéo (Layout.jsx) để không chiếm chỗ nội dung.
-// Bấm mở bảng gửi góp ý, không đổi trang. Đang làm bài thì ẩn để khỏi phân tâm.
-export default function FeedbackButton() {
-  const [open, setOpen] = useState(false)
-  const studying = useStudying()
-  if (studying && !open) return null
-  return (
-    <>
-      <button type="button" className="side-btn" onClick={() => setOpen(true)} aria-label="Gửi góp ý" title="Góp ý cho thầy">
-        <Icon name="chat" />
-        <span className="side-label">Góp ý</span>
-      </button>
-      {open && <FeedbackPanel onClose={() => setOpen(false)} />}
-    </>
-  )
-}
-
+// Bảng gửi góp ý của học sinh, mở từ menu tài khoản và Của em; không đổi trang.
 /** @param {{ onClose: () => void }} props */
-function FeedbackPanel({ onClose }) {
+export function FeedbackPanel({ onClose }) {
   const { pathname } = useLocation()
   const [kind, setKind] = useState('idea')
   const [rating, setRating] = useState(null)

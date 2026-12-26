@@ -9,6 +9,9 @@ const loaders = {
     Legal: () => import('./Legal.jsx'),
   },
   student: {
+    StudentToday: () => import('./student/StudentToday.jsx'),
+    StudentMe: () => import('./student/StudentMe.jsx'),
+    StudentAccount: () => import('./student/StudentAccount.jsx'),
     StudentHome: () => import('./student/StudentHome.jsx'),
     StudentShop: () => import('./student/StudentShop.jsx'),
     StudentAssignment: () => import('./student/StudentAssignment.jsx'),

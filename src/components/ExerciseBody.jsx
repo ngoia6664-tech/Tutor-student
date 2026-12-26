@@ -9,8 +9,8 @@ import Markdown from './Markdown.jsx'
 // correct: đáp án máy chấm (chỉ có sau khi nộp, hoặc với giáo viên)
 // awaitingResults: xem lại câu trả lời trước giờ công bố điểm của Kiểm tra chung
 // photoHint: câu tự luận gợi ý "có thể chụp ảnh bài làm" (tắt ở luồng không đính ảnh: làm lại, Ôn tập)
-/** @param {{ ex: any, mode: string, value?: any, onChange?: any, correct?: any, name?: string, photoHint?: boolean, awaitingResults?: boolean }} props */
-export default function ExerciseBody({ ex, mode, value, onChange, correct, name, photoHint = true, awaitingResults = false }) {
+/** @param {{ ex: any, mode: string, value?: any, onChange?: any, correct?: any, name?: string, photoHint?: boolean, awaitingResults?: boolean, credited?: boolean }} props */
+export default function ExerciseBody({ ex, mode, value, onChange, correct, name, photoHint = true, awaitingResults = false, credited = false }) {
   const readOnly = mode !== 'answer'
 
   return (
@@ -25,7 +25,8 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
             let state = ''
             if (mode !== 'answer' && isRight) state = 'is-right'
             // Chưa có đáp án để so (hoặc giáo viên đang ẩn đáp án): giữ lựa chọn trung tính, không tô sai
-            else if (mode === 'review' && picked && correct != null && !isRight) state = 'is-wrong'
+            // credited: thầy cô cho điểm câu này dù khác đáp án máy → không tô sai
+            else if (mode === 'review' && picked && correct != null && !isRight && !credited) state = 'is-wrong'
             return (
               <label key={o.label ?? i} className={`choice ${picked ? 'is-picked' : ''} ${state}`}>
                 <input
@@ -41,7 +42,7 @@ export default function ExerciseBody({ ex, mode, value, onChange, correct, name,
                   <Markdown>{o.text}</Markdown>
                 </span>
                 {mode === 'review' && picked && (
-                  <span className="choice-tag">{awaitingResults || correct == null ? 'Bạn chọn' : isRight ? '✓ Bạn chọn đúng' : '✗ Bạn chọn'}</span>
+                  <span className="choice-tag">{awaitingResults || correct == null || (credited && !isRight) ? 'Bạn chọn' : isRight ? '✓ Bạn chọn đúng' : '✗ Bạn chọn'}</span>
                 )}
                 {mode !== 'answer' && isRight && (!picked || mode === 'preview') && (
                   <span className="choice-tag">✓ Đáp án</span>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase, unwrap, SUBMISSION_BUCKET } from '../../lib/supabase.js'
 import { submitForAttempt } from '../../lib/submissions.js'
 import { errMsg } from '../../lib/errors.js'
@@ -30,7 +31,7 @@ function extFor(type) {
 // sendDraft(shown, send): phiên nháp so bài chụp lúc bấm với bài đang hiện rồi gọi send(phiên bản nháp); ném lỗi = không nộp.
 // onBusy(true/false): trang khóa ô trả lời suốt lúc tải ảnh và gửi, để bài gửi đi đúng là bài đang hiện.
 // retry: đang làm lại bài đã nộp → không đính kèm ảnh, nộp qua submit_retry; onSubmitted nhận kết quả trả về
-export default function SubmitPanel({ assignmentId, studentId, attempt, exercises, answers, labels, onSubmitted, sendDraft, autoSubmit = false, verifyingDeadline = false, draftPending = false, readOnly = false, lockPending = false, onBusy = null, onShowDraft = null, onTakeOver = null, takeOverBusy = false, onReload = null, startGated = false, retry = false, commonExam = false }) {
+export default function SubmitPanel({ assignmentId, studentId, attempt, exercises, answers, labels, onSubmitted, sendDraft, autoSubmit = false, verifyingDeadline = false, draftPending = false, readOnly = false, lockPending = false, onBusy = null, onShowDraft = null, onTakeOver = null, takeOverBusy = false, onReload = null, startGated = false, retry = false, commonExam = false, slot = null }) {
   const [items, setItems] = useState([]) // [{ file, url }]
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
@@ -228,9 +229,21 @@ export default function SubmitPanel({ assignmentId, studentId, attempt, exercise
 
   submitRef.current = submit
 
+  // Nút Nộp duy nhất: nằm ở thanh trên / thanh đáy khi trang đưa chỗ (slot); lỗi hiện ở thẻ này nên cuộn tới
+  const cardRef = useRef(null)
+  useEffect(() => {
+    if (error && slot) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [error, slot])
+  const button = (
+    <button type="button" id="submit-now" className={slot ? 'btn btn-primary btn-moment' : 'btn btn-primary btn-moment btn-block btn-big btn-breathe'} aria-describedby={showSubmitRetry ? 'submit-connection-notice' : undefined} disabled={busy || draftPending || readOnly || lockPending} onClick={() => submit(autoSubmit)}>
+      <Icon name="send" />
+      {busy ? 'Đang nộp...' : showSubmitRetry ? 'Nộp lại' : 'Nộp bài'}
+    </button>
+  )
+
   return (
-    <div className="card submit-card">
-      <h2>{retry ? 'Nộp lần làm lại' : 'Nộp bài'}</h2>
+    <div className="card submit-card" ref={cardRef}>
+      <h2>{retry ? 'Nộp lần làm lại' : slot ? 'Ảnh bài làm và nộp bài' : 'Nộp bài'}</h2>
       <p className="muted small" style={{ marginTop: 0 }}>
         {unanswered.length
           ? `Đã trả lời ${exercises.length - unanswered.length}/${exercises.length} câu.`
@@ -321,10 +334,7 @@ export default function SubmitPanel({ assignmentId, studentId, attempt, exercise
 
       {/* Hết giờ thì bấm là nộp luôn, không hỏi "Làm tiếp" (máy chủ chỉ nhận thêm ít giây) */}
       {showSubmitRetry && <div id="submit-connection-notice" className="alert alert-error" role="alert">{SUBMIT_CONNECTION_NOTICE}</div>}
-      <button type="button" id="submit-now" className="btn btn-primary btn-moment btn-block btn-big btn-breathe" aria-describedby={showSubmitRetry ? 'submit-connection-notice' : undefined} disabled={busy || draftPending || readOnly || lockPending} onClick={() => submit(autoSubmit)}>
-        <Icon name="send" />
-        {busy ? 'Đang nộp...' : showSubmitRetry ? 'Nộp lại' : 'Nộp bài'}
-      </button>
+      {slot ? createPortal(button, slot) : button}
     </div>
   )
 }

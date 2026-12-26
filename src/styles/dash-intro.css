@@ -256,7 +256,7 @@
     intro-fade 500ms var(--ease-fade) both;
   animation-delay: 120ms, 120ms;
 }
-.app.is-intro .tabbar {
+.app.is-intro .hs-dock {
   animation:
     intro-rise 850ms var(--ease-glide) both,
     intro-fade 600ms var(--ease-fade) both;
@@ -270,7 +270,7 @@
   .group-block.is-list .group-frame,
   .group-block.is-list .student-row,
   .app.is-intro *,
-  .app.is-intro .tabbar {
+  .app.is-intro .hs-dock {
     animation: none !important;
     will-change: auto !important;
   }

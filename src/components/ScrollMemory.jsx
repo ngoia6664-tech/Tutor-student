@@ -12,9 +12,9 @@ import { maxScroll, onScroll as onContentScroll, scrollToY, scrollY, viewTop } f
 // - Chỉ khôi phục khi trang hết khung đang tải (Loading: [role=status]), theo dõi bằng MutationObserver,
 //   không dùng setTimeout. Người dùng tự cuộn / chạm / gõ phím trong lúc chờ → bỏ khôi phục.
 
-const LOADING = '.page-enter .skeleton[role="status"], .page-enter .loading[role="status"]'
+const LOADING = '.page-enter :is(.skeleton, .loading, .hs-cho)[role="status"]'
 // Link không thuộc danh sách: cây mục lục (dính bên trái trên máy tính), menu, hộp thoại
-const SKIP = '.library-side, .nav, .topbar, .side, .tabbar, .ctx-panel, .td-ctx, [role="dialog"]'
+const SKIP = '.library-side, .hs-cay, .hs-con, .nav, .topbar, .side, .tabbar, .ctx-panel, .td-ctx, [role="dialog"]'
 const CANCEL = ['wheel', 'touchstart', 'keydown', 'mousedown']
 
 const root = () => document.querySelector('main.page, main.td-page') // td-page: khung giáo viên mới (TeacherShell)
