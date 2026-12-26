@@ -731,7 +731,7 @@ export function GradeCard({ rec, access, allowReopen, exercises, isExam, limit, 
           {limit && used !== null && (
             <>
               {' · '}
-              <Icon name="clock" /> Làm trong {used}/{limit} phút
+              <Icon name="clock" /> Làm trong {minutesUsed(rec.started_at, rec.submitted_at, limit)}/{limit} phút
               {used > limit + 1 && <span className="badge badge-warn" style={{ marginLeft: '0.4rem' }}>Quá giờ {used - limit} phút</span>}
             </>
           )}

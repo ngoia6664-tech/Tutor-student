@@ -2,7 +2,7 @@
 // Test: tests/teacherGrading.test.js. Luật điểm lấy đúng app cũ (AssignmentTracking.jsx GradeCard, src/lib/exam.js, assignments.js).
 import { UNGROUPED, assignmentKind, vnDate } from './map'
 import { recState } from '../studentReport.js'
-import { exactScore, groupExercises, hasAnswerContent, maxScores, questionTotal } from '../exam.js'
+import { exactScore, groupExercises, hasAnswerContent, maxScores, minutesUsed, questionTotal } from '../exam.js'
 import { autoShare, blankMatches, questionResult } from '../questionResult.js'
 import { isSubmittedLate } from '../../teacher-new/utils/trackingUtils'
 import type { GradingQuestion, GradingSubmission } from './index'
@@ -42,12 +42,6 @@ export interface ReviewState {
 
 const avatarOf = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % 6
 
-/** Phút làm bài (làm tròn lên) như minutesUsed (src/lib/exam.js); thiếu mốc giờ → NaN (giao diện hiện "—") */
-function minutes(start: string | null, end: string | null): number {
-  if (!start || !end) return NaN
-  return Math.max(0, Math.ceil((new Date(end).getTime() - new Date(start).getTime()) / 60000))
-}
-
 const shortTime = (d: string | null) =>
   d ? new Date(d).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '—'
 
@@ -67,8 +61,9 @@ export function blankSubmissions(rows: QueueRow[], answers: { assignment_id: str
 }
 
 /** Hàng đợi chấm: dòng đã nộp (done = chờ chấm, checked = đã chấm), mới nộp trước, thiếu giờ nộp xếp cuối. Câu hỏi để trống: mở bài mới tải (gradingDetail). */
+/** limits: đề → số phút (thiếu = không giới hạn); số phút làm bài hiện ra không vượt giới hạn, thiếu mốc giờ → NaN (giao diện hiện "—") */
 /** groupOf: học sinh → ID nhóm (G5-06: lọc theo ID, hai nhóm trùng tên không bị gộp). reviews: hai lượt đọc riêng nên ghép theo cả lượt làm */
-export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>, groupOf: Record<string, string | null> = {}, blank = new Set<string>(), reviews: ReviewState[] = []): GradingSubmission[] {
+export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>, groupOf: Record<string, string | null> = {}, blank = new Set<string>(), reviews: ReviewState[] = [], limits: Record<string, number | null> = {}): GradingSubmission[] {
   const reviewOf = new Map(reviews.map((v) => [`${submissionId(v.assignment_id, v.student_id)}:${v.attempt_no}`,
     { autoGraded: v.auto_graded, reviewedAt: v.reviewed_at, reviewCount: v.review_count }]))
   return rows
@@ -86,7 +81,7 @@ export function toGradingQueue(rows: QueueRow[], classOf: Record<string, string>
       kind: assignmentKind(r.assignment!),
       submittedAt: shortTime(r.submitted_at),
       submittedAtIso: r.submitted_at,
-      durationMinutes: minutes(r.started_at, r.submitted_at),
+      durationMinutes: minutesUsed(r.started_at, r.submitted_at, limits[r.assignment_id]) ?? NaN,
       status: r.status === 'checked' ? 'graded' : 'pending',
       score: r.status === 'checked' && r.score !== null ? Number(r.score) : null,
       autoSuggested: NaN,

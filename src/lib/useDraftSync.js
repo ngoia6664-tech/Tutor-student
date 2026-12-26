@@ -4,6 +4,8 @@ import { openTabLock } from './tabLock.js'
 import { supabase } from './supabase.js'
 
 const PUSH_DELAY_MS = 2000
+// Nộp chờ lần lưu nháp đang chạy tối đa chừng này: mạng treo không được chặn việc nộp
+const SUBMIT_WAIT_MS = 5000
 const CHANGED = 'Bài chưa được nộp. Bài này vừa được sửa ở máy hoặc tab khác. Em xem lại rồi bấm "Nộp bài".'
 
 // Phiên nháp của một lượt làm bài (thiết kế: AI/CLAUDE/sql_g5_fix/THIET_KE_NHAP.md).
@@ -26,6 +28,11 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
   let hasLock = !locked // chưa được cấp khóa tab thì không sửa, không ghi, không chuyển khóa cũ (Codex 10A Cao #2)
   let readOnly = false // tab khác đã giữ quyền sửa: không ghi, không xóa gì nữa
   let timer = null
+  let submitting = false
+  /** @type {any} */
+  let inFlight = null // bản đang được lưu lên máy chủ
+  /** @type {any} */
+  let orphan = null // bản đang lưu dở khi nộp thôi chờ
   /** @type {Promise<unknown>} */
   let chain = Promise.resolve()
 
@@ -71,6 +78,12 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
   // Bản trống của đúng lượt cũng là một phiên bản (máy khác vừa chọn "Bài trống" hoặc xóa hết câu).
   function reconcile(S) {
     if (readOnly) return
+    // Lần lưu bị thôi chờ lúc nộp vẫn tới máy chủ: đó là bản của chính trang này, không hỏi em chọn
+    if (S && orphan && Date.parse(S.raw) === orphan.at && sameAnswers(S.answers, orphan.answers)) {
+      work.base = S.raw
+      save()
+      return
+    }
     const base = S ? S.raw : null
     if (S && S.raw !== work.base && !sameAnswers(S.answers, work.answers) && (draftCount(S.answers) || mine(S))) {
       if (mine(S) && !choices.length && (!work.at || synced())) {
@@ -101,6 +114,11 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
     }
   }
 
+  function schedule() {
+    clearTimeout(timer)
+    timer = setTimeout(session.push, PUSH_DELAY_MS)
+  }
+
   const session = {
     get answers() { return work.answers },
     get choices() { return choices },
@@ -115,8 +133,7 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
       if (readOnly || disposed || !hasLock) return
       work = { answers: next, at: bump(), base: work.base }
       if (!save()) status = 'Trình duyệt không cho lưu bài trên máy này. Đừng đóng trang khi chưa nộp bài.'
-      clearTimeout(timer)
-      timer = setTimeout(session.push, PUSH_DELAY_MS)
+      schedule()
       emit()
     },
     // Học sinh chọn một bản (đã xác nhận xóa các bản còn lại); bản máy chủ bị thay ở lần đẩy kế tiếp.
@@ -134,7 +151,7 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
     },
     pull: () => run(pullNow).then(emit).then(session.push),
     push: () => run(async () => {
-      if (readOnly || disposed || !hasLock || stopped || choices.length || !work.at || synced() || (!draftCount(work.answers) && work.base == null)) return
+      if (readOnly || disposed || !hasLock || stopped || submitting || choices.length || !work.at || synced() || (!draftCount(work.answers) && work.base == null)) return
       // Phiên bản gửi phải sau bản máy chủ đang dựa vào, kẻo rào P5001 từ chối mãi (giờ hai máy lệch)
       if (work.base && work.at < Date.parse(work.base)) {
         work = { ...work, at: bump() }
@@ -142,8 +159,9 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
       }
       const sent = work
       try {
+        inFlight = sent
         const raw = await pushServerDraft(assignmentId, retry, sent.answers, sent.at, attempt, sent.base, studentId)
-        if (disposed) return
+        if (disposed || stopped) return // đã nộp xong thì không ghi lại nháp trên máy
         if (raw == null) await pullNow() // máy chủ có bản khác: đọc lại và hỏi nếu khác nội dung
         else {
           work = { ...work, base: raw } // bản máy chủ giờ là sent; bản đang hiện (gõ tiếp) dựa trên nó
@@ -151,29 +169,49 @@ export function createDraftSession({ assignmentId, studentId, retry, attempt, fa
           status = 'Đã đồng bộ nháp.'
         }
       } catch (e) {
+        if (stopped) return
         if (e?.code === 'P5002') {
           stopped = true
           status = 'Lượt làm bài này đã kết thúc trên máy chủ. Bài trên máy này vẫn được giữ.'
         } else status = 'Chưa đồng bộ được nháp. Bài vẫn được giữ trên máy này, có mạng lại trang sẽ tự lưu.'
+      } finally {
+        if (inFlight === sent) inFlight = null
       }
     }).then(emit),
     // Nộp: shown = bài trang đang hiện, chụp lúc bấm nộp. send(version) gọi RPC nộp kèm phiên bản nháp máy chủ
     // mà bài này dựa vào; máy chủ thấy dòng nháp đã đổi thì trả P5003 (THIET_KE_NHAP.md mục 3).
-    submit: (shown, send) => run(async () => {
-      if (disposed) throw new Error('Phiên đăng nhập đã đổi tài khoản, thao tác nộp cũ đã bị hủy.')
-      if (readOnly) throw new Error('Bài chưa được nộp. Bài này đang mở ở tab khác.')
-      if (!hasLock) throw new Error('Bài chưa được nộp. Trang đang kiểm tra quyền khóa của tab này.')
-      if (choices.length || work.answers !== shown) throw new Error(CHANGED)
-      try {
-        return await send(work.base ?? null)
-      } catch (e) {
-        if (e?.code !== 'P5003') throw e
-        // Đọc lại bản máy chủ. Chỉ khác phiên bản, cùng nội dung (phản hồi lần đẩy trước bị mất) thì gửi lại một lần.
-        if (!(await pullNow())) throw new Error('Bài chưa được nộp. Máy chủ đang giữ bản nháp khác mà trang chưa đọc được. Kiểm tra mạng rồi bấm "Nộp bài" lại.')
+    submit: (shown, send) => {
+      clearTimeout(timer) // hủy lần lưu đang hẹn: bài nộp đã mang theo câu trả lời
+      submitting = true
+      /** @type {any} */
+      let giveUp
+      const p = Promise.race([chain, new Promise((resolve) => { giveUp = setTimeout(resolve, SUBMIT_WAIT_MS) })]).then(async () => {
+        clearTimeout(giveUp)
+        orphan = inFlight
+        if (disposed) return undefined // đổi tài khoản trong lúc chờ: không gửi gì
+        if (readOnly) throw new Error('Bài chưa được nộp. Bài này đang mở ở tab khác.')
+        if (!hasLock) throw new Error('Bài chưa được nộp. Trang đang kiểm tra quyền khóa của tab này.')
         if (choices.length || work.answers !== shown) throw new Error(CHANGED)
-        return await send(work.base ?? null)
-      }
-    }).finally(emit),
+        let row
+        try {
+          row = await send(work.base ?? null)
+        } catch (e) {
+          if (e?.code !== 'P5003') throw e
+          // Đọc lại bản máy chủ. Chỉ khác phiên bản, cùng nội dung (phản hồi lần đẩy trước bị mất) thì gửi lại một lần.
+          if (!(await pullNow())) throw new Error('Bài chưa được nộp. Máy chủ đang giữ bản nháp khác mà trang chưa đọc được. Kiểm tra mạng rồi bấm "Nộp bài" lại.')
+          if (choices.length || work.answers !== shown) throw new Error(CHANGED)
+          row = await send(work.base ?? null)
+        }
+        stopped = true // máy chủ đã nhận bài: lần lưu xếp sau không được gửi nữa
+        return row
+      }).finally(() => {
+        submitting = false
+        if (!stopped && !disposed) schedule() // nộp lỗi: lưu nháp chạy lại
+        emit()
+      })
+      chain = p.catch(() => {})
+      return p
+    },
     // Nộp thành công: dọn bản trên máy của đúng lượt này và trùng đúng bài đã nộp
     // (tab lượt cũ nhận phản hồi muộn không xóa nháp lượt mới dù cùng nội dung)
     submitted(payload) {

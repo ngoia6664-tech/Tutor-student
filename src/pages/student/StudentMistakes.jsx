@@ -7,6 +7,7 @@ import { useRemembered } from '../../lib/navMemory.js'
 import { fetchStudentChapters, subjectLabel } from '../../lib/chapters.js'
 import { gradeLocal, readMastered, writeMastered } from '../../lib/practice.js'
 import { myHeldRecipients } from '../../lib/examApi.js'
+import { loadMyFullCreditIds } from '../../lib/questionScores.js'
 import { celebrate, mascotSay } from '../../lib/celebrate.js'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import ErrorBox from '../../components/ErrorBox.jsx'
@@ -24,10 +25,10 @@ import { teacherLabel, useTeacherNames } from '../../lib/teacherNames.js'
 import { findStudyChapter, useStudyChapterId } from '../../lib/studyNow.js'
 import { usePandaShop } from '../../contexts/PandaShopContext.jsx'
 
-const EXERCISE_FIELDS = 'id, sort_order, kind, question_md, options, assignment:assignments(id, title, chapter_id, chapter:chapters(title))'
+const EXERCISE_FIELDS = 'id, sort_order, kind, question_md, options, assignment:assignments(id, title, chapter_id, is_exam, chapter:chapters(title))'
 
 // Ôn tập, 2 mục:
-// - Câu sai: mọi câu máy chấm là sai trong các bài đã nộp. Câu ôn lại đúng được nhớ trên máy này và ẩn đi
+// - Câu sai: mọi câu máy chấm là sai trong các bài đã nộp, trừ câu thầy cô cho trọn điểm. Câu ôn lại đúng được nhớ trên máy này và ẩn đi
 //   (bật "Hiện cả câu đã ôn đúng" để xem lại).
 // - Câu khó: câu học sinh tự đánh dấu khi làm / xem bài; làm lại bao nhiêu lần cũng được,
 //   chỉ mất khỏi danh sách khi bấm "Bỏ đánh dấu".
@@ -59,12 +60,14 @@ export default function StudentMistakes() {
         .select(`exercise_id, created_at, note, exercise:exercises(${EXERCISE_FIELDS})`)
         .eq('student_id', profile.id)
         .then(({ data, error }) => (error ? [] : data)),
-      supabase.from('assignment_recipients').select('assignment_id, status, assigned_by').eq('student_id', profile.id).then(unwrap),
+      supabase.from('assignment_recipients').select('assignment_id, status, assigned_by, score, attempt_no').eq('student_id', profile.id).then(unwrap),
       fetchStudentChapters(profile.grade ?? null),
       myHeldRecipients(),
     ])
     const recs = [...held, ...visibleRecs]
-    const wrongList = rows.filter((r) => r.exercise?.assignment)
+    const machineWrong = rows.filter((r) => r.exercise?.assignment)
+    const credited = await loadMyFullCreditIds(visibleRecs, new Map(machineWrong.map((r) => [r.exercise.assignment.id, !!r.exercise.assignment.is_exam])), profile.id)
+    const wrongList = machineWrong.filter((r) => !credited.has(r.exercise_id))
     const hardList = marks.filter((r) => r.exercise?.assignment)
     const ids = [...new Set([...wrongList, ...hardList].map((r) => r.exercise_id))]
     // Chia lô 100 mã: vài trăm mã trong một câu hỏi làm địa chỉ quá dài

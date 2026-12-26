@@ -903,8 +903,12 @@ export function realTeacherData(): RealTeacherData {
       const answers = await Promise.all(batches([...new Set(zeros.map((row) => row.assignment_id))]).flatMap((ids) => batches(studentIds)
         .map((some) => readPages((from, to) => sb().from('submission_answers').select('assignment_id, student_id, answer')
           .in('assignment_id', ids).in('student_id', some).order('assignment_id').order('student_id').order('exercise_id').range(from, to)))))
+      // teacher_recipient_rows không trả số phút của đề: đọc riêng cho đề có bài đã bấm giờ; lỗi thì chỉ mất phần chặn số phút
+      const timed = [...new Set(rows.filter((row) => row.assignment?.is_exam && row.started_at && row.submitted_at).map((row) => row.assignment_id))]
+      const limits = await Promise.all(batches(timed).map(async (ids) => unwrap(await sb().from('assignments').select('id, time_limit_minutes').in('id', ids))))
+        .then((found) => Object.fromEntries(found.flat().map((a) => [a.id, a.time_limit_minutes])), () => ({}))
       return toGradingQueue(rows, Object.fromEntries(students.map((s) => [s.id, s.className])),
-        Object.fromEntries(students.map((s) => [s.id, s.groupId])), blankSubmissions(zeros, answers.flat()), reviews)
+        Object.fromEntries(students.map((s) => [s.id, s.groupId])), blankSubmissions(zeros, answers.flat()), reviews, limits)
     },
     async gradingDetail(id) {
       const { assignmentId, studentId } = parseSubmissionId(id)

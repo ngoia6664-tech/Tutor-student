@@ -290,7 +290,7 @@ function Stat({ label, value, note, tone = '' }) {
 
 function AssignmentRow({ r, studentId, chapter }) {
   const a = r.assignment
-  const used = a.time_limit_minutes ? minutesUsed(r.started_at, r.submitted_at) : null
+  const used = a.time_limit_minutes ? minutesUsed(r.started_at, r.submitted_at, a.time_limit_minutes) : null
   return (
     <tr>
       <td>

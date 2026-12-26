@@ -101,10 +101,12 @@ export function clockText(totalSeconds) {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
-// Thời gian làm bài thực tế (phút, làm tròn lên) từ lúc bắt đầu đến lúc nộp
-export function minutesUsed(startedAt, submittedAt) {
+// Thời gian làm bài thực tế (phút, làm tròn lên) từ lúc bắt đầu đến lúc nộp.
+// limit: số phút của đề; tự nộp trễ vài giây không được thành phút thừa.
+export function minutesUsed(startedAt, submittedAt, limit = null) {
   if (!startedAt || !submittedAt) return null
-  return Math.max(0, Math.ceil((new Date(submittedAt).getTime() - new Date(startedAt).getTime()) / 60000))
+  const used = Math.max(0, Math.ceil((new Date(submittedAt).getTime() - new Date(startedAt).getTime()) / 60000))
+  return limit > 0 ? Math.min(used, limit) : used
 }
 
 // Điểm tối đa của một câu trong đề thi
